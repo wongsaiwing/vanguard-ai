@@ -8,8 +8,11 @@ Works BOTH locally (visible --headed browser or headless) AND directly inside Go
 from __future__ import annotations
 
 import argparse
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+import sys
 from typing import Any, Dict, Optional
 
 import torch
@@ -499,9 +502,22 @@ class FanGuardPlaywrightBot:
                             self._log("已點擊 Ready，等待對手就緒並開始對戰...")
                     except Exception:
                         pass
+                # Auto-handle pre-game RPS (Rock-Paper-Scissors) or Go First / Second prompt!
+                try:
+                    pre_btn = page.locator(
+                        "dialog[open] button:has-text('Rock'), "
+                        "dialog[open] button:has-text('Go first'), "
+                        "dialog[open] button:has-text('First'), "
+                        "button:has-text('Go first')"
+                    ).first
+                    if pre_btn.is_visible(timeout=150) and pre_btn.is_enabled():
+                        pre_btn.click(force=True)
+                        self._log("已自動完成猜拳／先後手選擇！")
+                except Exception:
+                    pass
                 if idle_ticks % 20 == 1:
                     self._log("等待雙方進入房間並點擊 Ready...")
-                page.wait_for_timeout(500)
+                page.wait_for_timeout(450)
                 continue
 
             if snap.game_over:
@@ -543,11 +559,57 @@ class FanGuardPlaywrightBot:
         control_seat: Optional[int] = None,
         max_steps: int = 1200,
     ) -> Dict[str, Any]:
-        """Launch Chromium on https://fanguard-d.pages.dev/, import Impauldio deck, and play!"""
+        """Launch Chromium on https://fanguard-d.pages.dev/, import Impauldio deck, and play!
+
+        Automatically delegates to a worker thread if called directly inside a running asyncio
+        event loop (such as Google Colab / Jupyter) so Playwright's Sync API never raises.
+        """
+        try:
+            asyncio.get_running_loop()
+            in_event_loop = True
+        except RuntimeError:
+            in_event_loop = False
+
+        if in_event_loop:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                return pool.submit(
+                    self._launch_and_play_sync,
+                    mode=mode,
+                    create_room=create_room,
+                    join_room=join_room,
+                    room_password=room_password,
+                    room_name=room_name,
+                    room_visibility=room_visibility,
+                    control_seat=control_seat,
+                    max_steps=max_steps,
+                ).result()
+        return self._launch_and_play_sync(
+            mode=mode,
+            create_room=create_room,
+            join_room=join_room,
+            room_password=room_password,
+            room_name=room_name,
+            room_visibility=room_visibility,
+            control_seat=control_seat,
+            max_steps=max_steps,
+        )
+
+    def _launch_and_play_sync(
+        self,
+        mode: str = "solo",
+        create_room: bool = False,
+        join_room: Optional[str] = None,
+        room_password: Optional[str] = None,
+        room_name: str = "Impauldio-AI-Bot",
+        room_visibility: str = "public",
+        control_seat: Optional[int] = None,
+        max_steps: int = 1200,
+    ) -> Dict[str, Any]:
         from playwright.sync_api import sync_playwright
 
+        launch_args = ["--no-sandbox", "--disable-dev-shm-usage"] if sys.platform.startswith("linux") else []
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=not self.headed)
+            browser = pw.chromium.launch(headless=not self.headed, args=launch_args)
             context = browser.new_context(viewport={"width": 1440, "height": 960})
             page = context.new_page()
 
@@ -647,14 +709,20 @@ def load_agent_from_args(
     checkpoint: Optional[str],
     mcts_sims: int = 0,
     mcts_dets: int = 4,
+    time_budget_ms: Optional[float] = 120.0,
     device: Optional[str] = None,
 ) -> Agent:
     if checkpoint and Path(checkpoint).exists():
+        from vanguard_ai.models.fast_export import load_fast_inference_model
+
         dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        model, ckpt = load_trained_model(checkpoint, device=dev)
+        model, ckpt, is_q = load_fast_inference_model(checkpoint, device=dev, quantize_cpu_int8=None)
+        preset = ckpt.get("model_config", {}).get("preset", "?")
         print(
-            f"[FanGuard-AI] 已載入訓練模型：{checkpoint} "
-            f"(iter={ckpt.get('iteration', '?')}, Elo={ckpt.get('learner_elo', '?')}, device={dev})"
+            f"[FanGuard-AI] 已載入極速訓練模型：{checkpoint} "
+            f"(preset={preset}, iter={ckpt.get('iteration', '?')}, Elo={ckpt.get('learner_elo', '?')}, "
+            f"device={'INT8-CPU' if is_q else dev.upper()})",
+            flush=True,
         )
         if mcts_sims > 0:
             return BeliefISMCTSAgent(
@@ -662,10 +730,15 @@ def load_agent_from_args(
                 device=dev,
                 num_determinizations=mcts_dets,
                 sims_per_det=mcts_sims,
-                name="Impauldio_ISMCTS",
+                confident_prior_threshold=0.86,
+                time_budget_ms=time_budget_ms,
+                name=f"Impauldio_FastISMCTS({mcts_dets}x{mcts_sims})",
             )
-        return NeuralAgent(model, device=dev, temperature=0.0, name="Impauldio_NeuralAI")
-    print("[FanGuard-AI] 未指定模型權重，改用內建 Impauldio ProHeuristic 引擎（訓練完成後加上 --checkpoint best_model.pt 即可切換神經網路 AI！）")
+        return NeuralAgent(model, device=dev, temperature=0.0, name=f"Impauldio_FastPolicy({preset})")
+    print(
+        "[FanGuard-AI] 未指定模型權重，改用內建 Impauldio ProHeuristic 引擎（訓練完成後加上 --checkpoint best_model_fast.pt 即可切換神經網路 AI！）",
+        flush=True,
+    )
     return HeuristicProAgent(name="Impauldio_ProHeuristic")
 
 
@@ -673,7 +746,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Play live Cardfight!! Vanguard (Impauldio DZ-SS23) on https://fanguard-d.pages.dev/!"
     )
-    parser.add_argument("--checkpoint", type=str, default=None, help="Path to trained best_model.pt")
+    parser.add_argument("--checkpoint", type=str, default=None, help="Path to trained best_model.pt or best_model_fast.pt")
     parser.add_argument("--deck-json", type=str, default=str(IMPAULDIO_FANGUARD_DECK_PATH), help="FanGuard deck JSON file")
     parser.add_argument("--mode", type=str, default="multi", choices=["multi", "solo"], help="multi = 1v1 vs Human, solo = Play both sides")
     parser.add_argument("--create-room", action="store_true", help="Create a Multiplayer room on FanGuard and wait for you to join")
@@ -683,14 +756,21 @@ def main() -> None:
     parser.add_argument("--visibility", type=str, default="public", choices=["public", "private"], help="Room visibility")
     parser.add_argument("--seat", type=str, default="both", choices=["0", "1", "both"], help="Solo mode: which seat the AI controls")
     parser.add_argument("--headed", action="store_true", help="Show the live Chromium browser window")
-    parser.add_argument("--mcts-sims", type=int, default=0, help="ISMCTS simulations per determinization (0 = fast policy net)")
+    parser.add_argument("--mcts-sims", type=int, default=8, help="Batched ISMCTS sims per determinization (0 = instant <5ms policy)")
     parser.add_argument("--mcts-dets", type=int, default=4, help="ISMCTS determinizations")
-    parser.add_argument("--delay-ms", type=int, default=400, help="Delay between UI clicks in milliseconds")
+    parser.add_argument("--budget-ms", type=float, default=120.0, help="Hard real-time search budget per move (ms)")
+    parser.add_argument("--delay-ms", type=int, default=260, help="Delay between UI clicks in milliseconds")
     parser.add_argument("--max-steps", type=int, default=1200, help="Maximum UI actions per session")
     parser.add_argument("--device", type=str, default=None, help="cuda or cpu")
     args = parser.parse_args()
 
-    agent = load_agent_from_args(args.checkpoint, mcts_sims=args.mcts_sims, mcts_dets=args.mcts_dets, device=args.device)
+    agent = load_agent_from_args(
+        args.checkpoint,
+        mcts_sims=args.mcts_sims,
+        mcts_dets=args.mcts_dets,
+        time_budget_ms=args.budget_ms,
+        device=args.device,
+    )
     control_seat = None if args.seat == "both" else int(args.seat)
     bot = FanGuardPlaywrightBot(
         agent=agent,

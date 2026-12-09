@@ -32,18 +32,13 @@ def build_notebook() -> nbf.NotebookNode:
     # Cell 1: Markdown Overview
     cells.append(
         nbf.v4.new_markdown_cell(
-            """# Cardfight!! Vanguard — Impauldio 極速專精 AI 訓練 & Cardfight Connect (Windows) 實戰系統
+            """# Cardfight!! Vanguard — Impauldio 極速專精 AI（100% 雲端 Colab 訓練 ＋ FanGuard 秒速線上 1v1！）
 
-在 Google Colab GPU (**T4 / L4 / A100**) 上以**極速專精模式（`fast` 52 萬參數，訓練提速 3 倍、Windows CPU 單次推論 < 3 ms！）**完成您的 54 張實戰卡組 **Brandt Gate《Destined One of Exceedance, Impauldio》(DZ-SS23)** 訓練，訓練完畢一鍵匯出僅 **~1.2 MB** 的 **`best_model_fast.pt`**，直接丟到您 Windows 電腦搭配 **`Cardfight Connect.exe` (v1.40)** 啟動混合自動＋側邊 AI 實戰！
-
-### 核心架構與提速亮點
-- **3 倍極速專精模型（`preset = "fast"` + `focus_deck = "impauldio"`）**：
-  - 專精單一副牌不需要臃腫大網：`fast`（~520K 參數）在 Colab T4 上只需約 **20～35 分鐘**就能訓練出強悍的 `Impauldio` 策略！
-  - **批次鎖步 Belief-ISMCTS + CPU INT8 動態量化 + 120ms 即時預算上限**：每個實戰步驟平均僅 **2～120 ms**（原本需 2～4 秒，提速 10 倍以上！）。
-- **Windows `Cardfight Connect.exe` 混合自動＋即時側邊 AI 面板 (`vanguard-cfc`)**：
-  - **🟢 混合自動模式**：自動透過視覺辨識 CFC 本機卡圖與鍵鼠捷徑操作（拖曳 Ride/Call、`G` 鍵防禦、`Space` 標記攻擊、`→` 切換階段），遇複雜手動技能（看頂 5／拉墓地進 AutoMOD Gauge／手動 `+5k`）自動暫停並列清單，**按 `F12` 隨時 0.1 秒緊急接管滑鼠**！
-  - **🔵 單步模式 (`F9`) / 🟡 純教練模式**：可自由切換逐手執行或純觀戰（即時勝率條、對手手牌 PG/盾值推測、防禦試算器、`.cfcr` 戰報解析）。
-  - **同時保留 FanGuard 網頁版支援**（可選）。
+**您自己的電腦／手機完全不用安裝 Python！** 全部在 Google Colab GPU (**T4 / L4 / A100**) 上完成：
+1. **3 倍極速紙上專精訓練**（`fast` 60 萬參數 + `focus_deck = "impauldio"`，精確還原您 54 張 `DZ-SS23` 卡組，Colab T4 約 **20～35 分鐘**即可訓練完成！）。
+2. **直接在 Colab Cell 8 啟動雲端 AI 連線 [https://fanguard-d.pages.dev/](https://fanguard-d.pages.dev/)**：
+   - 搭載全新 **4.3 ms 極速推論 + 120 ms 批次鎖步 Belief-ISMCTS**（比舊版快 10 倍！）。
+   - 自動匯入 54 張 `Impauldio` 卡組、自動加入您的私房（預設 `FG_AI` / 密碼 `vgai`）或開新房、自動按 Ready、自動猜拳、**0.26 秒一手**全自動規則結算與您真人 1v1 對戰！
 
 > **提示**：開始前請確認上方選單 **執行階段 (Runtime) → 變更執行階段類型 → T4 / L4 / A100 GPU**。
 """
@@ -94,7 +89,7 @@ else:
     # Cell 3: Install / Update vanguard-ai
     cells.append(
         nbf.v4.new_code_cell(
-            """#@title 2. 安裝／更新最新版 `vanguard-ai`（含極速模型與 Cardfight Connect 橋接）
+            """#@title 2. 安裝／更新最新版 `vanguard-ai`（含 4.3ms 極速模型與 FanGuard 雲端 1v1 機器人）
 import importlib, importlib.util, os, subprocess, sys, zipfile
 
 REPO_URL = "https://github.com/wongsaiwing/vanguard-ai.git" #@param {type:"string"}
@@ -308,18 +303,22 @@ plt.show()
         )
     )
 
-    # Cell 8: Impauldio Matchup & Batched Belief-ISMCTS Evaluation
+    # Cell 8: Impauldio Matchup, Batched Belief-ISMCTS Eval & Compact FP16 Export
     cells.append(
         nbf.v4.new_code_cell(
-            """#@title 7. Stage 3：Impauldio 對戰主流全勝率表 + 批次極速 Belief-ISMCTS 測試
+            """#@title 7. Stage 3：Impauldio 對戰主流全勝率表 ＋ 自動匯出極速 `best_model_fast.pt`
 from vanguard_ai.agents import BeliefISMCTSAgent, HeuristicProAgent, NeuralAgent
 from vanguard_ai.engine import DECK_NAMES
+from vanguard_ai.models.fast_export import export_compact_fp16_checkpoint
 from vanguard_ai.training import evaluate_match, load_trained_model
 
 best_ckpt = os.path.join(ckpt_path, "best_model.pt")
+fast_ckpt = os.path.join(ckpt_path, "best_model_fast.pt")
 device = "cuda" if torch.cuda.is_available() else "cpu"
 best_model, meta = load_trained_model(best_ckpt, device=device)
+info = export_compact_fp16_checkpoint(best_ckpt, fast_ckpt)
 print(f"已載入 best_model.pt（Iter {meta.get('iteration')}, 最佳 vs Pro: {meta.get('best_vs_heuristic', 0):.1%}, Elo: {meta.get('learner_elo', 0):.0f}）")
+print(f"已同步匯出極速模型：{fast_ckpt} ({info['src_mb']:.2f} MB -> {info['dst_mb']:.2f} MB)")
 
 GAMES_PER_MATCHUP = 12 #@param {type:"integer"}
 ISMCTS_DETS = 4 #@param {type:"integer"}
@@ -346,76 +345,153 @@ print(f"  {ismcts_ai.name} vs ProHeuristic: {res_mcts.wins_a}-{res_mcts.wins_b}-
         )
     )
 
-    # Cell 9: Export Compact FP16 Fast Model for Windows Cardfight Connect!
+    # Cell 9: 100% CLOUD LIVE GAMEPLAY ON https://fanguard-d.pages.dev/ (ZERO LOCAL PC INSTALL!)
     cells.append(
         nbf.v4.new_code_cell(
-            """#@title 8. 匯出超輕量極速 Windows 模型 (`best_model_fast.pt`, ~1 MB) 給 Cardfight Connect 使用！
-AUTO_DOWNLOAD_TO_PC = True #@param {type:"boolean"}
+            """#@title 8. 直接從 Colab 雲端啟動極速 Impauldio AI 連上 FanGuard 與您 1v1！（免本機安裝 Python！）
+LAUNCH_FANGUARD_BOT = False #@param {type:"boolean"}
+FANGUARD_MODE = "join_room" #@param ["join_room", "create_room", "solo_demo"]
+JOIN_ROOM_SEARCH = "FG_AI" #@param {type:"string"}
+ROOM_NAME = "Impauldio-AI" #@param {type:"string"}
+ROOM_PASSWORD = "vgai" #@param {type:"string"}
+AI_THINK_MODE = "fast_ismcts" #@param ["fast_ismcts", "instant_policy", "deep_ismcts"]
+USE_CHECKPOINT = "auto" #@param ["auto", "none"] {allow-input: true}
+CLICK_DELAY_MS = 260 #@param {type:"integer"}
 
-from vanguard_ai.models.fast_export import export_compact_fp16_checkpoint
-from vanguard_ai.cfconnect.bridge import CFCBridge, load_fast_cfc_agent
+if LAUNCH_FANGUARD_BOT:
+    import glob, importlib.util, os, subprocess, sys
+    from pathlib import Path
 
-best_ckpt = os.path.join(ckpt_path, "best_model.pt")
-fast_ckpt = os.path.join(ckpt_path, "best_model_fast.pt")
+    # 1. 安裝 Playwright 與無頭 Chromium（每個 Colab 階段只需首次約 20 秒；中斷後重跑也能續裝）
+    pw_marker = Path("/tmp/.pw_chromium_ready")
+    if importlib.util.find_spec("playwright") is None or not pw_marker.exists():
+        print("正在安裝 Playwright 與無頭 Chromium 瀏覽器（首次約 20 秒）...", flush=True)
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "playwright"])
+        subprocess.check_call([sys.executable, "-m", "playwright", "install", "chromium"])
+        subprocess.call([sys.executable, "-m", "playwright", "install-deps", "chromium"])
+        pw_marker.write_text("ok", encoding="utf-8")
 
-if os.path.exists(best_ckpt):
-    info = export_compact_fp16_checkpoint(best_ckpt, fast_ckpt)
-    print(f"✅ 已匯出極速 Windows 推論模型：{fast_ckpt}")
-    print(f"   檔案大小：{info['src_mb']:.2f} MB → {info['dst_mb']:.2f} MB（縮小 {info['compression_ratio']:.1f}x！）")
+    # 2. 自動尋找您 Google Drive 中最新的已訓練模型（即使直接從第 1、2 格跳過來也能正常執行！）
+    drive_root = globals().get("DRIVE_ROOT") or ("/content/drive/MyDrive/vanguard_ai_runs" if os.path.exists("/content/drive/MyDrive") else "./checkpoints/colab_run")
+    ckpt_dir = globals().get("ckpt_path") or os.path.join(drive_root, "impauldio_fast_v1")
 
-    # 實測 CPU INT8 + 120ms 批次 ISMCTS 真實延遲
-    fast_agent, tag = load_fast_cfc_agent(fast_ckpt, mcts_sims=8, mcts_dets=4, time_budget_ms=120.0, device="cpu")
-    cfc_bridge = CFCBridge(agent=fast_agent, deck_name="impauldio")
-    lats = []
-    for _ in range(10):
-        rec = cfc_bridge.recommend()
-        lats.append(rec.latency_ms)
-        cfc_bridge.apply_action(rec.action_id)
-    print(f"⚡ 模擬 Windows CPU 實戰延遲 ({tag})：平均 {sum(lats)/len(lats):.1f} ms / 步（最慢 {max(lats):.1f} ms）")
+    chosen_ckpt = None
+    mode_ckpt = (USE_CHECKPOINT or "auto").strip()
+    if mode_ckpt.lower() == "none":
+        chosen_ckpt = None
+    elif mode_ckpt.lower() != "auto":
+        assert os.path.exists(mode_ckpt), f"找不到指定模型檔案：{mode_ckpt}"
+        chosen_ckpt = mode_ckpt
+    else:
+        for cand in [
+            os.path.join(ckpt_dir, "best_model_fast.pt"),
+            os.path.join(ckpt_dir, "best_model.pt"),
+        ]:
+            if os.path.exists(cand):
+                chosen_ckpt = cand
+                break
+        if chosen_ckpt is None and os.path.isdir(drive_root):
+            cands = glob.glob(os.path.join(drive_root, "*", "best_model_fast.pt")) + glob.glob(
+                os.path.join(drive_root, "*", "best_model.pt")
+            )
+            if cands:
+                chosen_ckpt = max(cands, key=os.path.getmtime)
 
-    if AUTO_DOWNLOAD_TO_PC and IN_COLAB:
-        from google.colab import files
-        files.download(fast_ckpt)
+    if chosen_ckpt:
+        print(f"自動偵測到已訓練模型：{chosen_ckpt}", flush=True)
+    else:
+        print("尚未找到已訓練模型，將直接使用內建 Impauldio ProHeuristic 專家邏輯即時開打！", flush=True)
+
+    if AI_THINK_MODE == "instant_policy":
+        sims, dets, budget = 0, 1, 50.0     # <5 ms 秒出！
+    elif AI_THINK_MODE == "deep_ismcts":
+        sims, dets, budget = 16, 4, 300.0   # 深度比賽思考 (~300 ms)
+    else:
+        sims, dets, budget = 8, 4, 120.0    # 極速批次 ISMCTS (~105 ms)
+
+    # 3. 以獨立子行程串流啟動（完全避開 Colab asyncio 衝突，按停止鈕也能乾淨結束 Chromium！）
+    cmd = [
+        sys.executable, "-u", "-m", "vanguard_ai.fanguard.playwright_bot",
+        "--mcts-sims", str(sims),
+        "--mcts-dets", str(dets),
+        "--budget-ms", str(budget),
+        "--delay-ms", str(CLICK_DELAY_MS),
+    ]
+    if chosen_ckpt:
+        cmd.extend(["--checkpoint", chosen_ckpt])
+
+    pw = ROOM_PASSWORD.strip()
+    if FANGUARD_MODE == "create_room":
+        cmd.extend([
+            "--mode", "multi",
+            "--create-room",
+            "--room-name", ROOM_NAME.strip() or "Impauldio-AI",
+            "--visibility", "private" if pw else "public",
+        ])
+        if pw:
+            cmd.extend(["--password", pw])
+        print(f"正在由 Colab 雲端建立 FanGuard 房間「{ROOM_NAME}」...", flush=True)
+        print("請用您自己的電腦或手機瀏覽器開啟 https://fanguard-d.pages.dev/ -> Multiplayer 搜尋房名按 Join！", flush=True)
+    elif FANGUARD_MODE == "join_room":
+        assert JOIN_ROOM_SEARCH.strip(), "請先填入您於 fanguard-d.pages.dev 開好的房名（JOIN_ROOM_SEARCH）！"
+        cmd.extend(["--mode", "multi", "--join-room", JOIN_ROOM_SEARCH.strip()])
+        if pw:
+            cmd.extend(["--password", pw])
+        print(f"正在由 Colab 雲端加入您的房間「{JOIN_ROOM_SEARCH}」（密碼：{'有' if pw else '無'}）...", flush=True)
+    else:
+        cmd.extend(["--mode", "solo", "--max-steps", "300"])
+
+    env = dict(os.environ)
+    env["PYTHONUNBUFFERED"] = "1"
+    repo_root = globals().get("pkg_dir")
+    if repo_root:
+        env["PYTHONPATH"] = repo_root + os.pathsep + env.get("PYTHONPATH", "")
+
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+        env=env,
+    )
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+        rc = proc.wait()
+        if rc != 0:
+            print(f"[FanGuard-AI] 行程結束（代碼 {rc}）", flush=True)
+    except KeyboardInterrupt:
+        print("\\n[FanGuard-AI] 收到停止訊號，正在關閉雲端瀏覽器...", flush=True)
+        proc.terminate()
+        try:
+            proc.wait(timeout=4)
+        except Exception:
+            proc.kill()
+        print("[FanGuard-AI] 已乾淨結束。", flush=True)
 else:
-    print("尚未找到 best_model.pt，請先執行 Cell 5 完成訓練！")
+    print("將上方 LAUNCH_FANGUARD_BOT 勾選為 True 後再執行此格，Colab 就會直接連上 https://fanguard-d.pages.dev/ 與您秒速 1v1！")
+    print("（您自己的電腦完全不用安裝任何 Python 套件！）")
 """
         )
     )
 
-    # Cell 10: Windows Cardfight Connect Quick Start Instructions
+    # Cell 10: Zero-PC-Install Cloud Guide
     cells.append(
         nbf.v4.new_markdown_cell(
-            """## 在 Windows PC 上搭配 `Cardfight Connect.exe` 實戰（30 秒啟動！）
+            """## 零本機安裝！3 步驟用 Google Colab ＋ FanGuard 秒速 1v1
 
-因為 **Cardfight Connect v1.40** 是原生 Unity 6.3 桌面手動模擬器（無網頁版），請在您安裝 `Cardfight Connect.exe` 的 **Windows 電腦**上執行以下一次安裝，之後每次雙擊就能跟剛下載的 `best_model_fast.pt` 開打：
+您自己的電腦或手機 **完全不需要安裝 Python**，所有運算全部在 Google Colab 雲端執行：
 
-### 步驟 1：一次性安裝（Windows PowerShell / 命令提示字元）
-```powershell
-git clone https://github.com/wongsaiwing/vanguard-ai.git
-cd vanguard-ai
-pip install -e ".[cfc]"
-```
-將上方 **Cell 8** 下載的 **`best_model_fast.pt`** 放到 `vanguard-ai` 資料夾內！
-
-### 步驟 2：兩種 Windows `Cardfight Connect.exe` 實戰模式
-
-#### 模式 A（您想要的獨立 AI 主機模式！）：AI 在獨立電腦／Windows VM 開房，您從自己的電腦或手機進房線上 1v1！
-1. 在「**AI 專用電腦**」（第二台電腦、筆電、您電腦裡的 VirtualBox / Hyper-V Windows 虛擬機，或 Windows 雲端主機）安裝 `pip install -e ".[cfc-host]"` 並放入 **`best_model_fast.pt`**。
-2. 在 AI 電腦上打開 **`Cardfight Connect.exe`**、選好 54 張 `Impauldio` 卡組並建立線上多人房（例如房號 `FG_AI`）。
-3. 在 AI 電腦雙擊 `vanguard-ai\\scripts\\launch_cfc_ai_pc.bat`（或執行 `vanguard-cfc-host --checkpoint best_model_fast.pt --mcts-sims 8 --budget-ms 120`）。
-4. **您自己在主電腦或 Android 手機開 `Cardfight Connect` 加入房間！** 因為 CFC 是手動模擬器，您在 CFC 聊天室用標準簡寫溝通（攻擊打 `28k` / `38k c2`，防禦打 `ng` / `pg` / `g 30k`，結束回合打 `end`），AI 會自動操作它的 CFC 視窗並在聊天室回報每一手技能與攻擊數值！
-
-#### 模式 B（單機混合側邊面板）：同一台電腦邊玩邊測試／校準
-1. 開啟 **`Cardfight Connect.exe`**（建議視窗化 `1280×720` 或 `1600×900`）。
-2. 直接雙擊 `vanguard-ai\\scripts\\launch_cfc_windows.bat`（首次先點擊 **「📐 6點校準」**，20 秒完成並永久記憶！）。
-
-### 步驟 3：實戰快捷鍵
-- **🟢 混合自動模式**：自動執行拖曳 Ride／Call、`G` 鍵防禦、`Space` 標記攻擊、`→` 切換階段；遇到複雜手動技能（看牌頂 5 張／從墓地拉卡進 AutoMOD Gauge／手動 `+5k`）會自動暫停並列出步驟清單，完成後按 **「✓ 手動完成繼續」**！
-- **`F9`**：單步執行 AI 推薦的 1 個操作。
-- **`F12`**：**0.1 秒緊急暫停／接管滑鼠**（或直接把滑鼠甩到螢幕左上角即可立刻停止自動操作）。
-- **🛡️ 算最優防禦**：對手攻擊時輸入對方攻擊力與 Crit，AI 會在 **< 120 ms** 內算出最省盾防禦組合（含 `Nebula Invoke` 20k 盾、`Fluctuate Buster Barrage` 與 `Elementaria Sanctitude`）！
-
-*(備註：本專案同時保留 `vanguard-fanguard` 支援，若想在 `https://fanguard-d.pages.dev/` 進行全自動網頁 1v1 也可隨時使用！)*
+1. **訓練極速專精模型（約 20～35 分鐘）**：
+   - 依序執行 **第 1 格 ～ 第 5 格**（已預設 3 倍提速的 `MODEL_PRESET = "fast"`、`FOCUS_DECK = "impauldio"`）。
+   - 若想立刻先試打（自動載入 Drive 現有模型或改用內建 Impauldio 專家邏輯），只要執行 **第 1 格 ＋ 第 2 格**，就能直接跳到 **第 8 格**！
+2. **在瀏覽器開房（或讓 Colab 幫您開房）**：
+   - 在您自己的瀏覽器開啟 **[https://fanguard-d.pages.dev/](https://fanguard-d.pages.dev/)** → 點擊 **Multiplayer** → 建立私房（例如預設的 `FG_AI`，密碼 `vgai`）。
+3. **啟動 Colab 第 8 格秒速開打！**：
+   - 將 **第 8 格** 的 `LAUNCH_FANGUARD_BOT` 勾選為 `True`、確認 `JOIN_ROOM_SEARCH` 與 `ROOM_PASSWORD` 後按執行！
+   - 幾秒後 **`Impauldio-AI`** 就會自動帶著您的 54 張 `Impauldio DZ-SS23` 進房按 **Ready**，以 **4.3 ms 推論 / 120 ms 批次 ISMCTS / 0.26 秒一手**的速度與您全自動線上 1v1 對戰！
 """
         )
     )

@@ -331,3 +331,35 @@ def test_fanguard_bridge_and_local_http_server() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_fanguard_load_fast_checkpoint_and_batched_ismcts(tmp_path: Path) -> None:
+    """Verify playwright_bot.load_agent_from_args loads fast FP16 checkpoints cleanly for instant & ISMCTS modes."""
+    import torch
+    from vanguard_ai.fanguard.playwright_bot import load_agent_from_args
+    from vanguard_ai.models.fast_export import export_compact_fp16_checkpoint
+
+    # 1. None fallback -> ProHeuristic
+    fallback_agent = load_agent_from_args(None, mcts_sims=8, mcts_dets=4, time_budget_ms=120.0)
+    assert isinstance(fallback_agent, HeuristicProAgent)
+
+    # 2. Fast FP16 checkpoint -> instant policy & batched 120ms ISMCTS
+    cfg = ModelConfig.from_preset("fast")
+    model = VanguardTransformerNet(cfg)
+    raw_ckpt = tmp_path / "best_model.pt"
+    fast_ckpt = tmp_path / "best_model_fast.pt"
+    torch.save(
+        {"model_state_dict": model.state_dict(), "model_config": cfg.to_dict(), "iteration": 10, "learner_elo": 1520.0},
+        raw_ckpt,
+    )
+    export_compact_fp16_checkpoint(raw_ckpt, fast_ckpt)
+
+    instant_agent = load_agent_from_args(str(fast_ckpt), mcts_sims=0, mcts_dets=1, time_budget_ms=50.0, device="cpu")
+    assert isinstance(instant_agent, NeuralAgent)
+
+    ismcts_agent = load_agent_from_args(str(fast_ckpt), mcts_sims=8, mcts_dets=4, time_budget_ms=120.0, device="cpu")
+    eng = VanguardEngine()
+    st = eng.new_game("impauldio", "varga_dragres", rng=random.Random(7))
+    act = ismcts_agent.select_action(eng, st, random.Random(7))
+    assert act in eng.legal_actions(st)
+
