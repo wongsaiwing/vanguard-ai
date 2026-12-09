@@ -123,11 +123,15 @@ class CFCAutonomousHostBot:
         dry_run: bool = False,
         announce_in_chat: bool = True,
         step_delay: float = 0.25,
+        display: Optional[str] = None,
     ) -> None:
         self.bridge = bridge
         self.layout = layout
+        self.display = display
         self.win_rect = win_rect or find_cfc_window_rect() or WindowRect(0, 0, 1280, 720)
-        self.controller = CFCWindowsController(layout, self.win_rect, action_delay=step_delay, dry_run=dry_run)
+        self.controller = CFCWindowsController(
+            layout, self.win_rect, action_delay=step_delay, dry_run=dry_run, display=display
+        )
         self.recognizer = CFCCardRecognizer(bridge.engine.registry)
         self.dry_run = dry_run
         self.announce_in_chat = announce_in_chat
@@ -145,13 +149,10 @@ class CFCAutonomousHostBot:
         if self.dry_run or not self.announce_in_chat:
             return
         try:
-            import pyautogui
-
             cx, cy = self.layout.point("CHAT_INPUT", self.win_rect)
-            pyautogui.click(cx, cy)
+            self.controller.click_xy(cx, cy)
             time.sleep(0.06)
-            pyautogui.write(formatted, interval=0.012)
-            pyautogui.press("enter")
+            self.controller.type_text(formatted, enter=True)
             time.sleep(0.08)
         except Exception:
             pass
@@ -164,7 +165,7 @@ class CFCAutonomousHostBot:
             import pytesseract
         except ImportError:
             return []
-        shot = capture_window_screenshot(self.win_rect)
+        shot = capture_window_screenshot(self.win_rect, display=self.display)
         if shot is None:
             return []
         x0, y0 = self.layout.point("CHAT_LOG_TL", self.win_rect)

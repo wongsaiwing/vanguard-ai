@@ -32,13 +32,15 @@ def build_notebook() -> nbf.NotebookNode:
     # Cell 1: Markdown Overview
     cells.append(
         nbf.v4.new_markdown_cell(
-            """# Cardfight!! Vanguard — Impauldio 極速專精 AI（100% 雲端 Colab 訓練 ＋ FanGuard 秒速線上 1v1！）
+            """# Cardfight!! Vanguard — Impauldio 極速專精 AI（100% 雲端 Colab 訓練 ＋ 原生 Cardfight Connect 線上 1v1！）
 
-**您自己的電腦／手機完全不用安裝 Python！** 全部在 Google Colab GPU (**T4 / L4 / A100**) 上完成：
+**您自己的電腦／手機完全不用安裝 Python！** 訓練與 **原生 Linux 版 `Cardfight Connect v1.40`** 全部都在 Google Colab 雲端執行：
 1. **3 倍極速紙上專精訓練**（`fast` 60 萬參數 + `focus_deck = "impauldio"`，精確還原您 54 張 `DZ-SS23` 卡組，Colab T4 約 **20～35 分鐘**即可訓練完成！）。
-2. **直接在 Colab Cell 8 啟動雲端 AI 連線 [https://fanguard-d.pages.dev/](https://fanguard-d.pages.dev/)**：
-   - 搭載全新 **4.3 ms 極速推論 + 120 ms 批次鎖步 Belief-ISMCTS**（比舊版快 10 倍！）。
-   - 自動匯入 54 張 `Impauldio` 卡組、自動加入您的私房（預設 `FG_AI` / 密碼 `vgai`）或開新房、自動按 Ready、自動猜拳、**0.26 秒一手**全自動規則結算與您真人 1v1 對戰！
+2. **直接在 Colab 第 8 格雲端啟動原生 `Cardfight Connect v1.40`**：
+   - 自動下載官方 Linux 版 `Cardfight Connect.x86_64` 並寫入已通過驗證的 54 張 `impauldio_dz_ss23.json` 卡組！
+   - 自動連線 Cardfight Connect 正式多人伺服器，建立私密房並印出 **4 碼 Room Code**（或自動加入您的房號！）。
+   - **您只需要用自己電腦或手機打開平常的 `Cardfight Connect` App 輸入房號進房**，就能和搭載 **4.3 ms 推論 + 120 ms 批次 Belief-ISMCTS** 的 `Impauldio-AI` 線上 1v1！
+   - *(亦保留 `FanGuard` 網頁模式可隨時切換！)*
 
 > **提示**：開始前請確認上方選單 **執行階段 (Runtime) → 變更執行階段類型 → T4 / L4 / A100 GPU**。
 """
@@ -89,7 +91,7 @@ else:
     # Cell 3: Install / Update vanguard-ai
     cells.append(
         nbf.v4.new_code_cell(
-            """#@title 2. 安裝／更新最新版 `vanguard-ai`（含 4.3ms 極速模型與 FanGuard 雲端 1v1 機器人）
+            """#@title 2. 安裝／更新最新版 `vanguard-ai`（含 4.3ms 極速模型與 100% 雲端 Cardfight Connect 機器人）
 import importlib, importlib.util, os, subprocess, sys, zipfile
 
 REPO_URL = "https://github.com/wongsaiwing/vanguard-ai.git" #@param {type:"string"}
@@ -345,33 +347,27 @@ print(f"  {ismcts_ai.name} vs ProHeuristic: {res_mcts.wins_a}-{res_mcts.wins_b}-
         )
     )
 
-    # Cell 9: 100% CLOUD LIVE GAMEPLAY ON https://fanguard-d.pages.dev/ (ZERO LOCAL PC INSTALL!)
+    # Cell 9: 100% CLOUD NATIVE LINUX CARDFIGHT CONNECT v1.40 (DEFAULT!) + OPTIONAL FANGUARD WEB
     cells.append(
         nbf.v4.new_code_cell(
-            """#@title 8. 直接從 Colab 雲端啟動極速 Impauldio AI 連上 FanGuard 與您 1v1！（免本機安裝 Python！）
-LAUNCH_FANGUARD_BOT = False #@param {type:"boolean"}
-FANGUARD_MODE = "join_room" #@param ["join_room", "create_room", "solo_demo"]
-JOIN_ROOM_SEARCH = "FG_AI" #@param {type:"string"}
-ROOM_NAME = "Impauldio-AI" #@param {type:"string"}
-ROOM_PASSWORD = "vgai" #@param {type:"string"}
+            """#@title 8. 直接從 Colab 雲端啟動原生 Cardfight Connect（或 FanGuard）與您線上 1v1！（免本機安裝 Python！）
+LAUNCH_CLOUD_AI = False #@param {type:"boolean"}
+SIMULATOR = "cardfight_connect" #@param ["cardfight_connect", "fanguard_web"]
+CFC_MODE = "host_hidden" #@param ["host_hidden", "host_public", "join_code", "join_host", "solo"]
+CFC_ROOM_CODE = "" #@param {type:"string"}
+CFC_HOST_NAME = "" #@param {type:"string"}
+AI_DISPLAY_NAME = "Impauldio-AI" #@param {type:"string"}
 AI_THINK_MODE = "fast_ismcts" #@param ["fast_ismcts", "instant_policy", "deep_ismcts"]
 USE_CHECKPOINT = "auto" #@param ["auto", "none"] {allow-input: true}
-CLICK_DELAY_MS = 260 #@param {type:"integer"}
+FANGUARD_MODE = "join_room" #@param ["join_room", "create_room", "solo_demo"]
+FANGUARD_ROOM_SEARCH = "FG_AI" #@param {type:"string"}
+FANGUARD_PASSWORD = "vgai" #@param {type:"string"}
 
-if LAUNCH_FANGUARD_BOT:
+if LAUNCH_CLOUD_AI:
     import glob, importlib.util, os, subprocess, sys
     from pathlib import Path
 
-    # 1. 安裝 Playwright 與無頭 Chromium（每個 Colab 階段只需首次約 20 秒；中斷後重跑也能續裝）
-    pw_marker = Path("/tmp/.pw_chromium_ready")
-    if importlib.util.find_spec("playwright") is None or not pw_marker.exists():
-        print("正在安裝 Playwright 與無頭 Chromium 瀏覽器（首次約 20 秒）...", flush=True)
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "playwright"])
-        subprocess.check_call([sys.executable, "-m", "playwright", "install", "chromium"])
-        subprocess.call([sys.executable, "-m", "playwright", "install-deps", "chromium"])
-        pw_marker.write_text("ok", encoding="utf-8")
-
-    # 2. 自動尋找您 Google Drive 中最新的已訓練模型（即使直接從第 1、2 格跳過來也能正常執行！）
+    # 1. 自動尋找 Google Drive 中最新訓練好的模型（即使只跑第 1、2 格直接跳來第 8 格也能運作！）
     drive_root = globals().get("DRIVE_ROOT") or ("/content/drive/MyDrive/vanguard_ai_runs" if os.path.exists("/content/drive/MyDrive") else "./checkpoints/colab_run")
     ckpt_dir = globals().get("ckpt_path") or os.path.join(drive_root, "impauldio_fast_v1")
 
@@ -409,37 +405,66 @@ if LAUNCH_FANGUARD_BOT:
     else:
         sims, dets, budget = 8, 4, 120.0    # 極速批次 ISMCTS (~105 ms)
 
-    # 3. 以獨立子行程串流啟動（完全避開 Colab asyncio 衝突，按停止鈕也能乾淨結束 Chromium！）
-    cmd = [
-        sys.executable, "-u", "-m", "vanguard_ai.fanguard.playwright_bot",
-        "--mcts-sims", str(sims),
-        "--mcts-dets", str(dets),
-        "--budget-ms", str(budget),
-        "--delay-ms", str(CLICK_DELAY_MS),
-    ]
-    if chosen_ckpt:
-        cmd.extend(["--checkpoint", chosen_ckpt])
+    if SIMULATOR == "cardfight_connect":
+        # 安裝原生 Linux Cardfight Connect 所需的虛擬螢幕與 OCR 套件（每個 Colab 階段僅首次約 10 秒！）
+        cfc_marker = Path("/tmp/.cfc_cloud_deps_ready")
+        if not cfc_marker.exists():
+            print("正在安裝雲端 Cardfight Connect 執行環境（Xvfb / xdotool / Tesseract OCR / xclip）...", flush=True)
+            subprocess.check_call(["apt-get", "update", "-qq"])
+            subprocess.check_call([
+                "apt-get", "install", "-y", "-qq",
+                "xvfb", "xdotool", "tesseract-ocr", "xclip", "libgl1", "libglx-mesa0", "libvulkan1",
+            ])
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "mss", "pillow", "pytesseract"])
+            cfc_marker.write_text("ok", encoding="utf-8")
 
-    pw = ROOM_PASSWORD.strip()
-    if FANGUARD_MODE == "create_room":
-        cmd.extend([
-            "--mode", "multi",
-            "--create-room",
-            "--room-name", ROOM_NAME.strip() or "Impauldio-AI",
-            "--visibility", "private" if pw else "public",
-        ])
-        if pw:
-            cmd.extend(["--password", pw])
-        print(f"正在由 Colab 雲端建立 FanGuard 房間「{ROOM_NAME}」...", flush=True)
-        print("請用您自己的電腦或手機瀏覽器開啟 https://fanguard-d.pages.dev/ -> Multiplayer 搜尋房名按 Join！", flush=True)
-    elif FANGUARD_MODE == "join_room":
-        assert JOIN_ROOM_SEARCH.strip(), "請先填入您於 fanguard-d.pages.dev 開好的房名（JOIN_ROOM_SEARCH）！"
-        cmd.extend(["--mode", "multi", "--join-room", JOIN_ROOM_SEARCH.strip()])
-        if pw:
-            cmd.extend(["--password", pw])
-        print(f"正在由 Colab 雲端加入您的房間「{JOIN_ROOM_SEARCH}」（密碼：{'有' if pw else '無'}）...", flush=True)
+        cmd = [
+            sys.executable, "-u", "-m", "vanguard_ai.cfconnect.cloud_bot",
+            "--mode", CFC_MODE,
+            "--display-name", AI_DISPLAY_NAME.strip() or "Impauldio-AI",
+            "--mcts-sims", str(sims),
+            "--mcts-dets", str(dets),
+            "--budget-ms", str(budget),
+        ]
+        if chosen_ckpt:
+            cmd.extend(["--checkpoint", chosen_ckpt])
+        if CFC_MODE == "join_code":
+            assert CFC_ROOM_CODE.strip(), "選擇 join_code 時請先填入 4 碼房號（CFC_ROOM_CODE）！"
+            cmd.extend(["--room-code", CFC_ROOM_CODE.strip()])
+        elif CFC_MODE == "join_host":
+            assert CFC_HOST_NAME.strip(), "選擇 join_host 時請先填入您的房主名稱（CFC_HOST_NAME）！"
+            cmd.extend(["--host-name", CFC_HOST_NAME.strip()])
     else:
-        cmd.extend(["--mode", "solo", "--max-steps", "300"])
+        # 備選：FanGuard 網頁版 (https://fanguard-d.pages.dev/)
+        pw_marker = Path("/tmp/.pw_chromium_ready")
+        if importlib.util.find_spec("playwright") is None or not pw_marker.exists():
+            print("正在安裝 Playwright 與無頭 Chromium 瀏覽器（首次約 20 秒）...", flush=True)
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "playwright"])
+            subprocess.check_call([sys.executable, "-m", "playwright", "install", "chromium"])
+            subprocess.call([sys.executable, "-m", "playwright", "install-deps", "chromium"])
+            pw_marker.write_text("ok", encoding="utf-8")
+
+        cmd = [
+            sys.executable, "-u", "-m", "vanguard_ai.fanguard.playwright_bot",
+            "--mcts-sims", str(sims),
+            "--mcts-dets", str(dets),
+            "--budget-ms", str(budget),
+            "--delay-ms", "260",
+        ]
+        if chosen_ckpt:
+            cmd.extend(["--checkpoint", chosen_ckpt])
+        pw = FANGUARD_PASSWORD.strip()
+        if FANGUARD_MODE == "create_room":
+            cmd.extend(["--mode", "multi", "--create-room", "--room-name", AI_DISPLAY_NAME.strip() or "Impauldio-AI", "--visibility", "private" if pw else "public"])
+            if pw:
+                cmd.extend(["--password", pw])
+        elif FANGUARD_MODE == "join_room":
+            assert FANGUARD_ROOM_SEARCH.strip(), "請填入 FanGuard 房名（FANGUARD_ROOM_SEARCH）！"
+            cmd.extend(["--mode", "multi", "--join-room", FANGUARD_ROOM_SEARCH.strip()])
+            if pw:
+                cmd.extend(["--password", pw])
+        else:
+            cmd.extend(["--mode", "solo", "--max-steps", "300"])
 
     env = dict(os.environ)
     env["PYTHONUNBUFFERED"] = "1"
@@ -461,37 +486,39 @@ if LAUNCH_FANGUARD_BOT:
             print(line, end="", flush=True)
         rc = proc.wait()
         if rc != 0:
-            print(f"[FanGuard-AI] 行程結束（代碼 {rc}）", flush=True)
+            print(f"[Cloud-AI] 行程結束（代碼 {rc}）", flush=True)
     except KeyboardInterrupt:
-        print("\\n[FanGuard-AI] 收到停止訊號，正在關閉雲端瀏覽器...", flush=True)
+        print("\\n[Cloud-AI] 收到停止訊號，正在關閉雲端模擬器...", flush=True)
         proc.terminate()
         try:
-            proc.wait(timeout=4)
+            proc.wait(timeout=5)
         except Exception:
             proc.kill()
-        print("[FanGuard-AI] 已乾淨結束。", flush=True)
+        print("[Cloud-AI] 已乾淨結束。", flush=True)
 else:
-    print("將上方 LAUNCH_FANGUARD_BOT 勾選為 True 後再執行此格，Colab 就會直接連上 https://fanguard-d.pages.dev/ 與您秒速 1v1！")
-    print("（您自己的電腦完全不用安裝任何 Python 套件！）")
+    print("將上方 LAUNCH_CLOUD_AI 勾選為 True 後再執行此格，Colab 就會直接在雲端啟動原生 Cardfight Connect 與您 1v1！")
+    print("（您自己的電腦／手機完全不用安裝 Python，只要打開平常用的 Cardfight Connect 輸入房號進房即可！）")
 """
         )
     )
 
-    # Cell 10: Zero-PC-Install Cloud Guide
+    # Cell 10: Zero-PC-Install Cloud Cardfight Connect Guide
     cells.append(
         nbf.v4.new_markdown_cell(
-            """## 零本機安裝！3 步驟用 Google Colab ＋ FanGuard 秒速 1v1
+            """## 零本機安裝！3 步驟用 Google Colab ＋ 原生 Cardfight Connect 線上 1v1
 
-您自己的電腦或手機 **完全不需要安裝 Python**，所有運算全部在 Google Colab 雲端執行：
+您自己的電腦或手機 **完全不需要安裝 Python**，AI 會在 Google Colab 雲端自己跑一份原生 Linux 版 **`Cardfight Connect v1.40`**：
 
 1. **訓練極速專精模型（約 20～35 分鐘）**：
    - 依序執行 **第 1 格 ～ 第 5 格**（已預設 3 倍提速的 `MODEL_PRESET = "fast"`、`FOCUS_DECK = "impauldio"`）。
    - 若想立刻先試打（自動載入 Drive 現有模型或改用內建 Impauldio 專家邏輯），只要執行 **第 1 格 ＋ 第 2 格**，就能直接跳到 **第 8 格**！
-2. **在瀏覽器開房（或讓 Colab 幫您開房）**：
-   - 在您自己的瀏覽器開啟 **[https://fanguard-d.pages.dev/](https://fanguard-d.pages.dev/)** → 點擊 **Multiplayer** → 建立私房（例如預設的 `FG_AI`，密碼 `vgai`）。
-3. **啟動 Colab 第 8 格秒速開打！**：
-   - 將 **第 8 格** 的 `LAUNCH_FANGUARD_BOT` 勾選為 `True`、確認 `JOIN_ROOM_SEARCH` 與 `ROOM_PASSWORD` 後按執行！
-   - 幾秒後 **`Impauldio-AI`** 就會自動帶著您的 54 張 `Impauldio DZ-SS23` 進房按 **Ready**，以 **4.3 ms 推論 / 120 ms 批次 ISMCTS / 0.26 秒一手**的速度與您全自動線上 1v1 對戰！
+2. **啟動 Colab 第 8 格雲端開房（或加入您的房號）**：
+   - 勾選 **`LAUNCH_CLOUD_AI = True`**、確認 **`SIMULATOR = "cardfight_connect"`**、**`CFC_MODE = "host_hidden"`** 後按執行！
+   - 首次啟動會自動下載官方 Cardfight Connect 卡片資源（約 2～3 分鐘，同階段之後重啟只需 3 秒），完成後自動匯入 54 張 `Impauldio DZ-SS23` 卡組並印出 **4 碼 Room Code**！
+   - *(若想讓 AI 加入您開的房，只要把 `CFC_MODE` 改成 `join_code` 並填入 `CFC_ROOM_CODE` 即可！)*
+3. **在您自己的電腦或手機打開 `Cardfight Connect` 進房開打！**：
+   - 打開您平常玩的 **`Cardfight Connect`** → **Cardfight!!** → 在 `Filter rooms by code...` 輸入 Colab 印出的 **4 碼房號** → 點擊 **Join**！
+   - 對戰時使用 Cardfight Connect 聊天室簡寫互動：攻擊打 `28k` / `38k c2`、防禦 AI 攻擊打 `ng` / `pg` / `g 30k`、結束回合打 `end`！
 """
         )
     )

@@ -41,23 +41,22 @@ Cardfight!! Vanguard is a **two-player zero-sum imperfect-information extensive-
    - **Stage 3 — Test-Time Belief-Guided Determinized ISMCTS (`vanguard_ai/agents/ismcts.py`)**:
      - Samples multiple consistent hidden opponent hands guided by `belief_pred`, reshuffles both decks (zero cheating!), runs PUCT lookahead using neural priors & `info_value`, and aggregates root visits across worlds.
 
-4. **100% Cloud Live 1v1 on `FanGuard` (`vanguard_ai/fanguard/`) — Zero Local PC Install! (+ Optional Windows `Cardfight Connect` Sidecar)**
-   - **Zero-Install Cloud 1v1 on [https://fanguard-d.pages.dev/](https://fanguard-d.pages.dev/) (`vanguard-fanguard` & Colab Cell 8)**:
-     - Runs Playwright + Chromium + PyTorch **100% inside Google Colab** — nothing to install on your Windows PC or phone!
-     - **Ultra-fast inference (`fast` 602K preset + lockstep batched 120 ms Belief-ISMCTS)**: **4.3 ms** policy / **~105 ms** batched 4×8 ISMCTS (~10× faster than sequential ISMCTS) + **260 ms** UI click pacing!
-     - Auto-imports the fighter's-rules-verified 54-card [`decks/impauldio_fanguard.json`](decks/impauldio_fanguard.json), joins your private room (e.g., `FG_AI` / password `vgai`) or hosts a new room, clicks `Ready`, handles RPS, and plays full-auto rules-enforced 1v1!
-   - **Optional Local Windows `Cardfight Connect.exe` (`vanguard_ai/cfconnect/`)**:
-     - Always-on-top hybrid sidecar (`vanguard-cfc`) & dedicated-PC online host (`vanguard-cfc-host`), 6-click calibration, local card-art cache matching (`<0.3 ms/card`), and `F12` instant emergency takeover.
+4. **100% Cloud Live Online 1v1 on Native `Cardfight Connect v1.40` (`vanguard_ai/cfconnect/cloud_bot.py`) — Zero Local PC Install!**
+   - **Zero-Install Cloud `Cardfight Connect` (`vanguard-cfc-cloud` & Colab Step 8)**:
+     - Runs the official native Linux build (**`Cardfight Connect.x86_64` v1.40**) headlessly on **`Xvfb` (`1280×720`) directly inside Google Colab** — nothing to install on your Windows PC or Android phone!
+     - Auto-installs the live-verified 54-card **[`decks/impauldio_cfc.json`](decks/impauldio_cfc.json)** (`Valid for prerelease.`, `SYSTEM CODE: X-ceed` in Toolbox), connects to live Unity Multiplayer Services as **`Impauldio-AI`**, hosts a Hidden/Public room and prints the live **4-char Room Code** (or joins your Room Code!), scans its real dealt hand via OCR, and plays directly on its own cloud board!
+     - **Ultra-fast inference (`fast` 602K preset + lockstep batched 120 ms Belief-ISMCTS)**: **4.3 ms** policy / **~105 ms** batched 4×8 ISMCTS (~10× faster than sequential ISMCTS)!
+   - **Also Included**: Live `FanGuard` Web Bot (`vanguard-fanguard` + [`decks/impauldio_fanguard.json`](decks/impauldio_fanguard.json)) and optional Windows local sidecar (`vanguard-cfc`).
 
 ---
 
-## Quick Start: 100% Cloud Colab Training → Instant Online 1v1 on FanGuard (Zero PC Install!)
+## Quick Start: 100% Cloud Colab Training → Online 1v1 in Your `Cardfight Connect` App (Zero PC Python Install!)
 
 1. Open [`notebooks/Train_Vanguard_AI_Colab.ipynb`](notebooks/Train_Vanguard_AI_Colab.ipynb) in **Google Colab** (click the badge above).
 2. In Colab menu: **Runtime → Change runtime type → T4 GPU** (free) or **L4 / A100 GPU**.
-3. Run **Steps 1–5** (`MODEL_PRESET = "fast"`, `FOCUS_DECK = "impauldio"` — **~3× faster training**, ~20–35 min on T4!). *(Or run Steps 1–2 and jump straight to Step 8 to test live 1v1 immediately with built-in ProHeuristic!)*
-4. Open **[https://fanguard-d.pages.dev/](https://fanguard-d.pages.dev/)** in your browser → **Multiplayer** → create a private room (e.g., `FG_AI`, password `vgai`).
-5. In Colab **Step 8**, check `LAUNCH_FANGUARD_BOT = True` (`AI_THINK_MODE = "fast_ismcts"` or `"instant_policy"`) and click **Run** — `Impauldio-AI` joins your room automatically and plays full-auto 1v1!
+3. Run **Steps 1–5** (`MODEL_PRESET = "fast"`, `FOCUS_DECK = "impauldio"` — **~3× faster training**, ~20–35 min on T4!). *(Or run Steps 1–2 and jump straight to Step 8 to test immediately!)*
+4. In Colab **Step 8**, check `LAUNCH_CLOUD_AI = True` (`SIMULATOR = "cardfight_connect"`, `CFC_MODE = "host_hidden"`) and click **Run** — Colab boots native Linux `Cardfight Connect`, hosts a room as **`Impauldio-AI`**, and prints the live **4-char Room Code**!
+5. Open **`Cardfight Connect`** on your own Windows PC or Android phone → **Cardfight!!** → paste the **4-char Room Code** into `Filter rooms by code...` → **Join** & play 1v1 online!
 
 ### Recommended Colab Presets
 
@@ -70,18 +69,17 @@ Cardfight!! Vanguard is a **two-player zero-sum imperfect-information extensive-
 
 ---
 
-## Optional Local CLI (FanGuard Bot, Fast Export & Windows Cardfight Connect)
+## Linux Cloud / Optional Local CLI
 
 ```bash
-# Play live 1v1 on https://fanguard-d.pages.dev/ locally (joins your room FG_AI / password vgai)
-vanguard-fanguard --mode multi --join-room FG_AI --password vgai --checkpoint best_model_fast.pt --mcts-sims 8 --mcts-dets 4 --budget-ms 120 --delay-ms 260
+# Launch 100% Cloud Native Linux Cardfight Connect v1.40 hosting a hidden online room
+vanguard-cfc-cloud --mode host_hidden --checkpoint best_model_fast.pt --mcts-sims 8 --mcts-dets 4 --budget-ms 120
+
+# Or join your existing Cardfight Connect 4-char Room Code
+vanguard-cfc-cloud --mode join_code --room-code B3D0 --checkpoint best_model_fast.pt
 
 # Export a compact FP16 fast model (~1.2 MB) from any Colab checkpoint & benchmark CPU latency
 vanguard-export-fast --checkpoint best_model.pt --out best_model_fast.pt
-
-# Optional Windows Cardfight Connect sidecar / dedicated AI host
-pip install -e ".[cfc]"
-vanguard-cfc --checkpoint best_model_fast.pt --mcts-sims 8 --mcts-dets 4 --budget-ms 120
 
 # Run full test suite
 pytest -v

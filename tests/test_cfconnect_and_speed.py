@@ -207,3 +207,51 @@ def test_cfc_autonomous_dedicated_pc_host() -> None:
     host.handle_chat_event(parse_cfc_chat_event("Human: 28k c2"))
     assert len(host.chat_outbox) > prev_msgs
 
+
+def test_cfc_cloud_deck_install_hand_sync_and_room_code_ocr(tmp_path: Path) -> None:
+    """Verify bundled 54-card Impauldio CFC JSON, installer, room code OCR parser, and hand sync."""
+    import json
+    from vanguard_ai.cfconnect.cloud_bot import (
+        IMPAULDIO_CFC_DECK_PATH,
+        extract_room_code_from_text,
+        install_impauldio_cfc_deck,
+    )
+
+    assert IMPAULDIO_CFC_DECK_PATH.exists()
+    deck = json.loads(IMPAULDIO_CFC_DECK_PATH.read_text(encoding="utf-8"))
+    assert deck["regulation"] == 0
+    assert deck["hasRide"] is True
+    assert deck["rideCrest"] == 1
+    assert len(deck["rideDeck"]) == 4
+    assert len(deck["mainDeck"]) == 50
+
+    installed = install_impauldio_cfc_deck("impauldio_test", decks_dir=tmp_path)
+    assert installed.exists() and installed.name == "impauldio_test.json"
+
+    assert extract_room_code_from_text("Game version: 1.40 Room code: 2239\nPrerelease") == "2239"
+    assert extract_room_code_from_text("Game version: 1.40 Room code: B3D0\nPrerelease") == "B3D0"
+    assert extract_room_code_from_text("Room code 9081") == "9081"
+    assert extract_room_code_from_text("No lobby here") is None
+
+    # Verified 1280x720 5-card hand spacing matches live Cardfight Connect v1.40!
+    layout = CFCBoardLayout()
+    win = WindowRect(0, 0, 1280, 720)
+    xs = [layout.hand_card_point(i, 5, win)[0] for i in range(5)]
+    assert xs == [602, 702, 802, 902, 1002]
+
+    # Sync real OCR'd hand titles (including CFC's 'X-CeeDaNCe, Brec Zault' spelling!)
+    agent, _ = load_fast_cfc_agent(checkpoint=None)
+    bridge = CFCBridge(agent=agent, deck_name="impauldio")
+    resolved = bridge.sync_hand_from_names(
+        [
+            "Sky-leap Conversion, Vindschtar",
+            "X-CeeDaNCe, Brec Zault",
+            "Disciple of Stern, Croodelio",
+            "Veardol Heady",
+            "Elementaria Sanctitude",
+        ]
+    )
+    assert len(resolved) == 5
+    assert len(bridge.state.players[0].hand) == 5
+
+

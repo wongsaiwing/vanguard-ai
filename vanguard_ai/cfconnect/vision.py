@@ -222,12 +222,15 @@ class CFCCardRecognizer:
         return readings
 
 
-def capture_window_screenshot(win: WindowRect) -> Optional[Image.Image]:
-    """Capture `win` region in ~4ms using `mss` (with PIL.ImageGrab fallback on Windows)."""
+def capture_window_screenshot(win: WindowRect, display: Optional[str] = None) -> Optional[Image.Image]:
+    """Capture `win` region in ~4ms using `mss` (supports Linux Xvfb `DISPLAY` and Windows)."""
     try:
         import mss
 
-        with mss.mss() as sct:
+        disp = display or os.environ.get("DISPLAY")
+        kwargs = {"display": disp} if (disp and os.name != "nt") else {}
+        ctx = mss.MSS(**kwargs) if hasattr(mss, "MSS") else mss.mss(**kwargs)
+        with ctx as sct:
             mon = {"left": win.left, "top": win.top, "width": win.width, "height": win.height}
             raw = sct.grab(mon)
             return Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")

@@ -183,6 +183,38 @@ class CFCBridge:
                     updated += 1
         return updated
 
+    def sync_hand_from_names(self, card_names: list[str]) -> list[int]:
+        """Synchronize shadow `players[0].hand` to real card names OCR'd from Cardfight Connect's card-info panel."""
+        from vanguard_ai.fanguard.card_map import NAME_ALIAS_TO_CODE
+
+        resolved: list[int] = []
+        for raw in card_names:
+            low = raw.strip().lower()
+            if not low:
+                continue
+            matched_cid = -1
+            for alias, code in NAME_ALIAS_TO_CODE.items():
+                if alias in low or (len(low) >= 6 and low in alias):
+                    matched_cid = self.engine.registry.by_code(code).card_id
+                    break
+            if matched_cid < 0:
+                # Token overlap fallback across our known Impauldio deck cards
+                toks = {t for t in low.replace(",", " ").replace("-", " ").split() if len(t) >= 4}
+                best_score, best_code = 0, ""
+                for alias, code in NAME_ALIAS_TO_CODE.items():
+                    atoks = {t for t in alias.replace(",", " ").replace("-", " ").split() if len(t) >= 4}
+                    ov = len(toks & atoks)
+                    if ov > best_score:
+                        best_score, best_code = ov, code
+                if best_score >= 1 and best_code:
+                    matched_cid = self.engine.registry.by_code(best_code).card_id
+            if matched_cid >= 0:
+                resolved.append(matched_cid)
+
+        if resolved:
+            self.state.players[0].hand = list(resolved)
+        return resolved
+
     def adjust_automod_gauge(self, delta: int) -> int:
         p0 = self.state.players[0]
         if delta > 0:

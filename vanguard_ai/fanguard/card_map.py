@@ -93,6 +93,7 @@ NAME_ALIAS_TO_CODE: Dict[str, str] = {
     "headway router dragon": "BG_HEADWAY",
     "x-ceedance, brek zaalt": "BG_BREC_ZAALT",
     "x-ceedance, brec zaalt": "BG_BREC_ZAALT",
+    "x-ceedance, brec zault": "BG_BREC_ZAALT",
     "x-ceedance ブレク・ザールト": "BG_BREC_ZAALT",
     "saint of stern frost, crudelio": "BG_CROODELIO",
     "disciple of stern, croodelio": "BG_CROODELIO",

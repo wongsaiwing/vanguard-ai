@@ -28,58 +28,69 @@ class WindowRect:
 
 
 def _default_normalized_zones() -> Dict[str, Tuple[float, float]]:
-    """Default normalized (x, y) center points calibrated against official Cardfight Connect `board.png`."""
+    """Exact normalized (x, y) coordinates live-verified on native Cardfight Connect v1.40 (1280x720)."""
     return {
-        # Own 6 unit circles (lower-center playmat)
-        "VC": (0.500, 0.655),
-        "FL": (0.355, 0.655),
-        "FR": (0.645, 0.655),
-        "BL": (0.355, 0.805),
-        "BC": (0.500, 0.805),
-        "BR": (0.645, 0.805),
-        # Opponent 6 unit circles (upper-center mirror)
-        "OPP_VC": (0.500, 0.345),
-        "OPP_FL": (0.645, 0.345),
-        "OPP_FR": (0.355, 0.345),
-        "OPP_BL": (0.645, 0.195),
-        "OPP_BC": (0.500, 0.195),
-        "OPP_BR": (0.355, 0.195),
-        # Shared center zones (official board.png has GC dead center + trigger boxes left/right!)
-        "GC": (0.500, 0.500),
-        "TRIGGER_OWN": (0.660, 0.525),
-        "TRIGGER_OPP": (0.340, 0.475),
-        # Own right-side stacks (Deck, Drop, Order, Bind, Gauge, Ride Deck)
-        "DECK": (0.835, 0.530),
-        "DROP": (0.835, 0.705),
-        "SOUL": (0.500, 0.690),
-        "ORDER_ZONE": (0.945, 0.530),
-        "AUTOMOD_GAUGE": (0.945, 0.655),
-        "BIND": (0.945, 0.785),
-        "RIDE_DECK": (0.835, 0.895),
-        # Own left-side stacks (Energy Crest + Damage Zone)
-        "ENERGY_CREST": (0.140, 0.660),
-        "DAMAGE": (0.140, 0.855),
+        # Own 6 unit circles (3D perspective playmat, live-verified at 1280x720!)
+        "VC": (802 / 1280, 412 / 720),
+        "FL": (692 / 1280, 412 / 720),
+        "FR": (914 / 1280, 412 / 720),
+        "BL": (680 / 1280, 525 / 720),
+        "BC": (802 / 1280, 525 / 720),
+        "BR": (926 / 1280, 525 / 720),
+        # Opponent 6 unit circles (upper mirror in perspective)
+        "OPP_VC": (802 / 1280, 240 / 720),
+        "OPP_FL": (895 / 1280, 240 / 720),
+        "OPP_FR": (709 / 1280, 240 / 720),
+        "OPP_BL": (886 / 1280, 178 / 720),
+        "OPP_BC": (802 / 1280, 178 / 720),
+        "OPP_BR": (718 / 1280, 178 / 720),
+        # Shared center zones & match buttons
+        "GC": (802 / 1280, 322 / 720),
+        "TRIGGER_OWN": (571 / 1280, 398 / 720),
+        "TRIGGER_OPP": (555 / 1280, 305 / 720),
+        "PHASE_PREV": (585 / 1280, 350 / 720),
+        "PHASE_CUR": (655 / 1280, 350 / 720),
+        "PHASE_NEXT": (724 / 1280, 350 / 720),
+        "GUARD_OK": (904 / 1280, 297 / 720),
+        "FRONT_POWER": (1002 / 1280, 297 / 720),
+        "TOOLBOX": (486 / 1280, 217 / 720),
+        # Own right-side stacks (Deck, Ride Deck, Drop, Order, Gauge, Bind)
+        "DECK": (1018 / 1280, 405 / 720),
+        "RIDE_DECK": (1078 / 1280, 398 / 720),
+        "DROP": (1038 / 1280, 518 / 720),
+        "SOUL": (802 / 1280, 442 / 720),
+        "ORDER_ZONE": (1001 / 1280, 338 / 720),
+        "AUTOMOD_GAUGE": (1096 / 1280, 466 / 720),
+        "BIND": (1112 / 1280, 540 / 720),
+        # Own Energy Crest (+1/-1/-3 buttons) & Damage Zone
+        "ENERGY_CREST": (896 / 1280, 336 / 720),
+        "ENERGY_PLUS1": (939 / 1280, 323 / 720),
+        "ENERGY_MINUS1": (939 / 1280, 339 / 720),
+        "ENERGY_MINUS3": (939 / 1280, 354 / 720),
+        "DAMAGE": (546 / 1280, 505 / 720),
         # Opponent side stacks
-        "OPP_DAMAGE": (0.860, 0.145),
-        "OPP_DECK": (0.165, 0.470),
-        "OPP_DROP": (0.165, 0.295),
-        # Hand fan anchors (leftmost & rightmost playable card centers along bottom strip)
-        "HAND_LEFT": (0.240, 0.945),
-        "HAND_RIGHT": (0.760, 0.945),
-        # Multiplayer chat panel anchors (used by autonomous AI-PC host mode to read & announce plays!)
-        "CHAT_INPUT": (0.100, 0.960),
-        "CHAT_LOG_TL": (0.010, 0.320),
-        "CHAT_LOG_BR": (0.210, 0.920),
+        "OPP_DAMAGE": (972 / 1280, 198 / 720),
+        "OPP_DECK": (620 / 1280, 232 / 720),
+        "OPP_DROP": (568 / 1280, 198 / 720),
+        # Hand fan anchors (5-card centers verified at 602, 702, 802, 902, 1002; y=655)
+        "HAND_LEFT": (510 / 1280, 655 / 720),
+        "HAND_RIGHT": (1094 / 1280, 655 / 720),
+        # Left-side Multiplayer Chat / Card-Info panel anchors (x=100..423)
+        "CARD_TAB": (180 / 1280, 696 / 720),
+        "CHAT_TAB": (340 / 1280, 696 / 720),
+        "CHAT_INPUT": (260 / 1280, 668 / 720),
+        "CHAT_LOG_TL": (105 / 1280, 315 / 720),
+        "CHAT_LOG_BR": (418 / 1280, 645 / 720),
     }
 
 
 @dataclass
 class CFCBoardLayout:
-    """Normalized [0..1] layout profile for Cardfight Connect, adaptable to any Windows window resolution."""
+    """Normalized [0..1] layout profile for Cardfight Connect, adaptable to any window resolution."""
 
     zones: Dict[str, Tuple[float, float]] = field(default_factory=_default_normalized_zones)
-    card_box_w: float = 0.075   # Normalized crop width of a standing unit card
-    card_box_h: float = 0.125   # Normalized crop height of a standing unit card
+    card_box_w: float = 0.068   # Normalized crop width of a standing unit card
+    card_box_h: float = 0.135   # Normalized crop height of a standing unit card
     calibrated: bool = False
 
     def point(self, zone_name: str, win: WindowRect) -> Tuple[int, int]:
@@ -87,21 +98,22 @@ class CFCBoardLayout:
         return (int(round(win.left + nx * win.width)), int(round(win.top + ny * win.height)))
 
     def hand_card_point(self, hand_index: int, hand_size: int, win: WindowRect) -> Tuple[int, int]:
-        """Compute exact screen center for card `hand_index` in a centered bottom hand fan of `hand_size`."""
+        """Compute exact screen center for card `hand_index` in CFC's bottom hand row (verified at 1280x720)."""
         lx, ly = self.zones["HAND_LEFT"]
         rx, ry = self.zones["HAND_RIGHT"]
         n = max(1, hand_size)
         idx = max(0, min(n - 1, hand_index))
+        cx = 0.5 * (lx + rx)
+        cy = 0.5 * (ly + ry)
         if n == 1:
-            t = 0.5
+            nx = cx
         else:
-            # Cardfight Connect keeps small hands tighter near center and expands up to HAND_LEFT..HAND_RIGHT
-            spread = min(1.0, (n - 1) / 8.0)
-            half = 0.5 * spread
-            t = (0.5 - half) + (2.0 * half) * (idx / (n - 1))
-        nx = lx + (rx - lx) * t
-        ny = ly + (ry - ly) * t
-        return (int(round(win.left + nx * win.width)), int(round(win.top + ny * win.height)))
+            # Verified spacing: ~100px per card at 1280w (0.078125 norm), shrinking smoothly when hand > 6
+            max_span = max(0.05, rx - lx)
+            step = min(100.0 / 1280.0, max_span / max(1, n - 1))
+            total_span = step * (n - 1)
+            nx = cx - 0.5 * total_span + idx * step
+        return (int(round(win.left + nx * win.width)), int(round(win.top + cy * win.height)))
 
     def box(self, zone_name: str, win: WindowRect, scale: float = 1.0) -> Tuple[int, int, int, int]:
         """Return (left, top, width, height) screen bounding box centered on `zone_name`."""
