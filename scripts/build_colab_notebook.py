@@ -350,9 +350,10 @@ print(f"  {ismcts_ai.name} vs ProHeuristic: {res_mcts.wins_a}-{res_mcts.wins_b}-
         nbf.v4.new_code_cell(
             """#@title 8. 直接在 https://fanguard-d.pages.dev/ 與訓練好的 Impauldio AI 真人 1v1 對戰！
 LAUNCH_FANGUARD_BOT = False #@param {type:"boolean"}
-FANGUARD_MODE = "create_room" #@param ["create_room", "join_room", "solo_demo"]
+FANGUARD_MODE = "join_room" #@param ["create_room", "join_room", "solo_demo"]
 ROOM_NAME = "Impauldio-AI" #@param {type:"string"}
-JOIN_ROOM_SEARCH = "" #@param {type:"string"}
+JOIN_ROOM_SEARCH = "FG_AI" #@param {type:"string"}
+ROOM_PASSWORD = "vgai" #@param {type:"string"}
 USE_ISMCTS_IN_LIVE_GAME = True #@param {type:"boolean"}
 LIVE_MCTS_DETS = 4 #@param {type:"integer"}
 LIVE_MCTS_SIMS = 24 #@param {type:"integer"}
@@ -385,12 +386,13 @@ if LAUNCH_FANGUARD_BOT:
         verbose=True,
     )
 
+    pw = ROOM_PASSWORD.strip() or None
     if FANGUARD_MODE == "create_room":
         print("正在啟動 FanGuard 房間！等下方顯示房間名稱後，請用您的瀏覽器打開 https://fanguard-d.pages.dev/ -> Multiplayer 搜尋房名並點擊 Join！")
-        bot.launch_and_play(mode="multi", create_room=True, room_name=ROOM_NAME)
+        bot.launch_and_play(mode="multi", create_room=True, room_name=ROOM_NAME, room_password=pw, room_visibility="private" if pw else "public")
     elif FANGUARD_MODE == "join_room":
         assert JOIN_ROOM_SEARCH.strip(), "請先在上方填入您於 fanguard-d.pages.dev 建立的房間名稱或房主名稱（JOIN_ROOM_SEARCH）！"
-        bot.launch_and_play(mode="multi", create_room=False, join_room=JOIN_ROOM_SEARCH.strip())
+        bot.launch_and_play(mode="multi", create_room=False, join_room=JOIN_ROOM_SEARCH.strip(), room_password=pw)
     else:
         bot.launch_and_play(mode="solo", max_steps=300)
 else:

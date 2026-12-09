@@ -73,8 +73,15 @@ def make_handler_class(bridge: FanGuardBridge):
                 try:
                     snap = FanGuardSnapshot.from_dict(data)
                     dec = bridge.decide(snap)
+                    if dec.command not in ("wait",):
+                        print(
+                            f"[AI T{snap.turn_number} P{snap.my_seat + 1} {snap.phase_name.upper()} "
+                            f"G={snap.my_player.automod_gauge_count}] {dec.command} -> {dec.description}",
+                            flush=True,
+                        )
                     self._send_json(dec.to_dict())
                 except Exception as exc:
+                    print(f"[AI ERROR] {exc}", flush=True)
                     self._send_json({"error": str(exc), "command": "wait"}, 500)
                 return
 

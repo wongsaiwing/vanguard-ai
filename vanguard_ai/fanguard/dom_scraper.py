@@ -50,7 +50,7 @@ SCRAPE_FANGUARD_DOM_JS: str = r"""
     if (activeStep) phaseName = (activeStep.getAttribute('data-phase') || '').toLowerCase();
   }
   if (phaseName.includes('mulligan')) phaseName = 'mulligan';
-  else if (phaseName.includes('rideeffects')) phaseName = 'ride';
+  else if (phaseName.includes('rideeffects')) phaseName = 'rideeffects';
   else if (phaseName.includes('ride')) phaseName = 'ride';
   else if (phaseName.includes('main')) phaseName = 'main';
   else if (phaseName.includes('guard')) phaseName = 'guard';

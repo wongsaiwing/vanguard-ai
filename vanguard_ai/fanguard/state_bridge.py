@@ -704,19 +704,23 @@ class FanGuardBridge:
         if eff_own or eff_opp:
             return self._decide_board_effect_target(snap, eff_own, eff_opp)
 
-        # 8. Mulligan Phase
-        if snap.mulligan_go_visible or snap.phase_name == "mulligan":
+        # 8. Mulligan Phase (strictly when OUR mulligan-go button is visible so we wait while opponent mulligans!)
+        if snap.mulligan_go_visible:
             return self._decide_mulligan(snap)
+        if snap.phase_name == "mulligan":
+            return FanGuardDecision(command="wait", description="等待對手完成 Mulligan...")
 
-        # 9. Guard Step (can happen on opponent's turn!)
-        if snap.guard_ok_visible or snap.phase_name == "guard":
+        # 9. Guard Step (strictly when OUR guard-ok button is visible so we wait while opponent guards!)
+        if snap.guard_ok_visible:
             return self._decide_guard(snap)
+        if snap.phase_name == "guard":
+            return FanGuardDecision(command="wait", description="等待對手防禦...")
 
-        # 10. Wait if it's opponent's turn and no prompt/guard is active for us
-        if snap.turn_owner != snap.my_seat:
+        # 10. Wait if it's opponent's turn or transitional rideeffects with no active prompt for us
+        if snap.turn_owner != snap.my_seat or snap.phase_name == "rideeffects":
             return FanGuardDecision(
                 command="wait",
-                description="等待對手操作...",
+                description="等待對手操作或效果結算...",
                 win_prob=self._last_win_prob,
                 belief_summary=self._last_belief,
             )
@@ -795,8 +799,8 @@ class FanGuardBridge:
                     belief_summary=bel,
                 )
 
-        # Ride from Ride Deck (discard hand[h] + click RIDE!)
-        if ACT_RIDE_DECK_BASE <= act < ACT_RIDE_HAND_BASE and snap.ride_go_visible:
+        # Ride from Ride Deck (discard hand[h] + click RIDE! Note: button.ride-go appears AFTER clicking a hand card!)
+        if ACT_RIDE_DECK_BASE <= act < ACT_RIDE_HAND_BASE and snap.my_player.ride_deck_count > 0:
             h = act - ACT_RIDE_DECK_BASE
             if h < len(snap.hand):
                 hc = snap.hand[h]
@@ -811,16 +815,18 @@ class FanGuardBridge:
                     belief_summary=bel,
                 )
 
-        # Skip Ride -> advance to Main Phase
-        return FanGuardDecision(
-            command="advance_phase",
-            params={"phase": "main"},
-            description="進入 Main Phase",
-            action_id=ACT_PASS,
-            win_prob=wp,
-            top_actions=top,
-            belief_summary=bel,
-        )
+        # Skip Ride -> advance to Main Phase (only if phase step is enabled)
+        if "main" in snap.phase_steps_enabled:
+            return FanGuardDecision(
+                command="advance_phase",
+                params={"phase": "main"},
+                description="進入 Main Phase",
+                action_id=ACT_PASS,
+                win_prob=wp,
+                top_actions=top,
+                belief_summary=bel,
+            )
+        return FanGuardDecision(command="wait", description="等待 Ride 階段結算...", win_prob=wp, belief_summary=bel)
 
     def _decide_main(self, snap: FanGuardSnapshot) -> FanGuardDecision:
         st = self.snapshot_to_gamestate(snap, override_phase=Phase.MAIN)
@@ -913,16 +919,18 @@ class FanGuardBridge:
             )
 
         # End Main Phase -> Battle (or End on Turn 1 going first)
-        next_phase = "battle" if "battle" in snap.phase_steps_enabled else "end"
-        return FanGuardDecision(
-            command="advance_phase",
-            params={"phase": next_phase},
-            description="進入 Battle Phase" if next_phase == "battle" else "結束第 1 回合",
-            action_id=ACT_PASS,
-            win_prob=wp,
-            top_actions=top,
-            belief_summary=bel,
-        )
+        next_phase = "battle" if "battle" in snap.phase_steps_enabled else ("end" if "end" in snap.phase_steps_enabled else "")
+        if next_phase:
+            return FanGuardDecision(
+                command="advance_phase",
+                params={"phase": next_phase},
+                description="進入 Battle Phase" if next_phase == "battle" else "結束第 1 回合",
+                action_id=ACT_PASS,
+                win_prob=wp,
+                top_actions=top,
+                belief_summary=bel,
+            )
+        return FanGuardDecision(command="wait", description="等待 Main 階段動作結算...", win_prob=wp, belief_summary=bel)
 
     def _decide_battle(self, snap: FanGuardSnapshot) -> FanGuardDecision:
         st = self.snapshot_to_gamestate(snap, override_phase=Phase.BATTLE_SELECT)
@@ -948,15 +956,17 @@ class FanGuardBridge:
                 belief_summary=bel,
             )
 
-        return FanGuardDecision(
-            command="advance_phase",
-            params={"phase": "end"},
-            description="結束 Battle Phase -> 結束回合",
-            action_id=ACT_PASS,
-            win_prob=wp,
-            top_actions=top,
-            belief_summary=bel,
-        )
+        if "end" in snap.phase_steps_enabled:
+            return FanGuardDecision(
+                command="advance_phase",
+                params={"phase": "end"},
+                description="結束 Battle Phase -> 結束回合",
+                action_id=ACT_PASS,
+                win_prob=wp,
+                top_actions=top,
+                belief_summary=bel,
+            )
+        return FanGuardDecision(command="wait", description="等待戰鬥結算...", win_prob=wp, belief_summary=bel)
 
     def _decide_guard(self, snap: FanGuardSnapshot) -> FanGuardDecision:
         st = self.snapshot_to_gamestate(snap, override_phase=Phase.GUARD)

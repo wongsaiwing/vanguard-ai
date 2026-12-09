@@ -476,7 +476,16 @@ class FanGuardPlaywrightBot:
 
             if not snap.in_game:
                 idle_ticks += 1
-                # Inside Multiplayer waiting room: auto-select Impauldio deck & click Ready once!
+                # Inside Multiplayer waiting room: collapse chat overlay if occluding, pick deck, & click Ready once!
+                try:
+                    chat_btn = page.locator("button[aria-label*='Collapse / expand chat' i]").first
+                    if not room_ready_clicked and chat_btn.is_visible(timeout=150):
+                        # Collapse chat panel once so it doesn't occlude Ready button
+                        if idle_ticks == 1:
+                            chat_btn.click(force=True)
+                            page.wait_for_timeout(150)
+                except Exception:
+                    pass
                 if not room_deck_picked:
                     if self._select_deck_in_selects(page, deck_name):
                         room_deck_picked = True
@@ -485,7 +494,7 @@ class FanGuardPlaywrightBot:
                     try:
                         ready_btn = page.locator("button:has-text('Ready'), button#ready").first
                         if ready_btn.is_visible(timeout=200) and ready_btn.is_enabled():
-                            ready_btn.click()
+                            ready_btn.click(force=True)
                             room_ready_clicked = True
                             self._log("已點擊 Ready，等待對手就緒並開始對戰...")
                     except Exception:
@@ -528,6 +537,7 @@ class FanGuardPlaywrightBot:
         mode: str = "solo",
         create_room: bool = False,
         join_room: Optional[str] = None,
+        room_password: Optional[str] = None,
         room_name: str = "Impauldio-AI-Bot",
         room_visibility: str = "public",
         control_seat: Optional[int] = None,
@@ -588,13 +598,20 @@ class FanGuardPlaywrightBot:
                     vis_sel = page.locator("select#roomVisibility").first
                     if vis_sel.is_visible(timeout=1000):
                         vis_sel.select_option(value=room_visibility)
+                    if room_visibility == "private" and room_password:
+                        pw_inp = page.locator("input[type='password'], input[placeholder*='password' i]").first
+                        try:
+                            if pw_inp.is_visible(timeout=1000):
+                                pw_inp.fill(room_password)
+                        except Exception:
+                            pass
                     page.locator("button#host.primary[type='submit'], button#host").first.click()
                     page.wait_for_timeout(1500)
                     self._log("=" * 64)
                     self._log(f"房間已建立！請在瀏覽器開啟 {FANGUARD_URL} -> Multiplayer")
                     self._log(f"搜尋房間名稱「{room_name}」並點擊 Join 即可與 Impauldio AI 真人 1v1 對戰！")
-                    if room_visibility == "private":
-                        self._log(f"（私人房間連結：{page.url}）")
+                    if room_visibility == "private" and room_password:
+                        self._log(f"（私人房間密碼：{room_password}）")
                     self._log("=" * 64)
 
                 elif join_room:
@@ -606,7 +623,17 @@ class FanGuardPlaywrightBot:
                     join_btn = page.locator("div#lobbyList article.lobby-room button[data-lobby-role='join']").first
                     join_btn.wait_for(state="visible", timeout=15000)
                     join_btn.click()
-                    page.wait_for_timeout(1000)
+                    page.wait_for_timeout(600)
+                    # Verified live private-room password <dialog>: textbox "Room password" + submit button "Enter"!
+                    if room_password:
+                        pw_dlg = page.locator("dialog[open]").last
+                        pw_inp = pw_dlg.locator("input[placeholder*='password' i], input[aria-label*='password' i], input[type='password'], input").first
+                        if pw_inp.is_visible(timeout=2500):
+                            pw_inp.fill(room_password)
+                            page.wait_for_timeout(150)
+                            enter_btn = pw_dlg.locator("button:has-text('Enter'), button[type='submit']").first
+                            enter_btn.click(force=True)
+                            page.wait_for_timeout(1000)
 
                 res = self.run_game_loop(page, deck_name=deck_name, control_seat=None, max_steps=max_steps)
             else:
@@ -651,6 +678,7 @@ def main() -> None:
     parser.add_argument("--mode", type=str, default="multi", choices=["multi", "solo"], help="multi = 1v1 vs Human, solo = Play both sides")
     parser.add_argument("--create-room", action="store_true", help="Create a Multiplayer room on FanGuard and wait for you to join")
     parser.add_argument("--join-room", type=str, default=None, help="Search & join an existing FanGuard Multiplayer room by title or host name")
+    parser.add_argument("--password", type=str, default=None, help="Password for joining or creating a private Multiplayer room")
     parser.add_argument("--room-name", type=str, default="Impauldio-AI-Bot", help="Room title when using --create-room")
     parser.add_argument("--visibility", type=str, default="public", choices=["public", "private"], help="Room visibility")
     parser.add_argument("--seat", type=str, default="both", choices=["0", "1", "both"], help="Solo mode: which seat the AI controls")
@@ -674,6 +702,7 @@ def main() -> None:
         mode=args.mode,
         create_room=args.create_room or (args.mode == "multi" and not args.join_room),
         join_room=args.join_room,
+        room_password=args.password,
         room_name=args.room_name,
         room_visibility=args.visibility,
         control_seat=control_seat,
