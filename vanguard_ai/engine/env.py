@@ -34,7 +34,7 @@ NUM_ENTITIES = MAX_HAND_SLOTS + NUM_CIRCLES + NUM_CIRCLES + MAX_OPP_KNOWN_SLOTS 
 ENTITY_EXTRA_DIM = 16
 ENTITY_FEAT_DIM = CARD_FEAT_DIM + ENTITY_EXTRA_DIM  # 61
 
-GLOBAL_FEAT_DIM = 102
+GLOBAL_FEAT_DIM = 112
 PRIV_FEAT_DIM = 24
 BELIEF_DIM = 6
 
@@ -71,6 +71,26 @@ SKILL_KIND_LIST: Tuple[str, ...] = (
     "varga_g2_retire",
     "teithfallt_discard",
     "revive_pick",
+    # Impauldio archetype prompts
+    "dras_evolia_take",
+    "impauldio_top5_call",
+    "impauldio_divine_discard",
+    "brec_zaalt_discard",
+    "brec_zaalt_act_normal",
+    "brec_zaalt_act_divine",
+    "croodelio_top7",
+    "croodelio_drop_guard",
+    "headway_place",
+    "headway_top5_call",
+    "headway_boost",
+    "veardol_place",
+    "veardol_restand",
+    "nebula_attack",
+    "vindschtar_attack",
+    "ad_vorefront_boost",
+    "dekarcop_soul",
+    "mateyna_soul",
+    "shroud_revive_pick",
 )
 SKILL_KIND_TO_ID: Dict[str, int] = {k: i for i, k in enumerate(SKILL_KIND_LIST)}
 
@@ -326,6 +346,7 @@ def encode_observation(
     opp_public.extend(opp.drop)
     opp_public.extend(opp.damage_cards)
     opp_public.extend(opp.removed)
+    opp_public.extend(opp.automod_gauge)  # Face-up public in Order Zone!
     opp_public.extend(opp.known_hand_cards)
     for sl in opp.circles:
         if sl.card_id >= 0:
@@ -399,6 +420,21 @@ def encode_observation(
         g[99] = 1.0 if my_tot_shield >= min_gap else 0.0
         g[100] = 1.0 if my_tot_shield >= pass2_gap else 0.0
         g[101] = 1.0 if def_tot_g >= atk_pow_g + 15_000 else 0.0
+
+    # Impauldio / AutoMOD Gauge Public State (102..111 — 100% public Order/Drop zones!)
+    own_g = len(p.automod_gauge)
+    g[102] = 1.0 if p.xceed_order_active else 0.0
+    g[103] = min(2.0, own_g / 8.0)
+    g[104] = 1.0 if own_g >= 4 else 0.0
+    g[105] = 1.0 if own_g >= 5 else 0.0
+    g[106] = 1.0 if own_g >= 8 else 0.0
+    g[107] = 1.0 if p.impauldio_front_buff_active else 0.0
+    g[108] = 1.0 if engine._has_brec_zaalt_discount(p) else 0.0
+    g[109] = 1.0 if (
+        not p.croodelio_guard_used and any("croodelio" in cards[cid].skills for cid in p.drop)
+    ) else 0.0
+    g[110] = 1.0 if opp.xceed_order_active else 0.0
+    g[111] = min(2.0, len(opp.automod_gauge) / 8.0)
 
     legal_mask = engine.legal_action_mask(state)
 

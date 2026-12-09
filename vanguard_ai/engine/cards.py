@@ -57,6 +57,21 @@ SKILL_TAGS: Tuple[str, ...] = (
     "sylvan_10k_boost",         # 41: CONT +2k in back row; on place SC1
     "blooming_15k",             # 42: CONT +5k if 3 back-row RGs
     "condensation_order",       # 43: Normal Order: CB1 revive unit from drop +5k
+    # Brandt Gate — Destined One of Exceedance, Impauldio (DZ-SS23 Meta Deck)
+    "impauldio_g1_ride",        # 44: Inno Progrett: on ride from G0 -> place SYSTEM CODE: X-ceed token
+    "impauldio_g2_ride",        # 45: Dras Evolia: when rode upon by Impauldio -> top deck to AutoMOD gauge, may take 1 gauge to hand
+    "impauldio_vc",             # 46: Destined One of Exceedance, Impauldio: ACT CB1 drop->gauge, top 5 call G3-, front +5k/2 gauges; Divine Skill CB1+disc -> +1 Crit / +2 Drive
+    "ad_vorefront",             # 47: Ad Vorefront: end of boost EB2(free@4g)&retire -> draw 1; on Impauldio ACT gauge -> +5k to 1(or 2) units
+    "headway_router",           # 48: Headway Router Dragon: on RC place if >=1g EB3 top 5 call diff-name G<=VG; boost @>=5g SB1 +5k
+    "brec_zaalt",               # 49: X-CeeDaNCe, Brec Zaalt: on discard during turn mill 1 -> draw 1 & may SC1; ACT Drop/Gauge remove -> next VG CB -1
+    "croodelio",                # 50: Disciple of Stern, Croodelio: on ride-phase discard top 7 search G3+ non-Regalis; Drop when G3+ VG attacked bind self -> VG +10k
+    "nebula_invoke",            # 51: Nebula Invoke Dragon: on attack SB1 +5k (+15k @>=5g); GC @>=4g Shield +15k (20k total)
+    "veardol_heady",            # 52: Veardol Heady: on RC place @>=2g SB2 draw 1; end of unboosted 1st battle vs G3+ CB1 -> Stand
+    "vindschtar",               # 53: Sky-leap Conversion, Vindschtar: CONT @>=2g +5k, @>=8g drive can't reduce; on attack @>=4g CB1 -> drive check (drive -1), bind end of battle
+    "fluctuate_barrage",        # 54: Fluctuate Buster Barrage (G2 Blitz Order): call up to 2 diff-name G2+ from Drop to GC, +10k to a unit
+    "shroud_darkness",          # 55: Shroud in Darkness (G3 Regalis Normal Order): free if didn't ride from ride deck else CB1 -> call up to 2 diff-name non-sentinel sum<=VG from drop; if <=1 put to soul
+    "soul_crit_2k",             # 56: Patrol Robo, Dekarcop: end of boost put to soul -> +2k to a unit
+    "front_gc_soul",            # 57: Endearing Vendor, Mateyna: when retired from GC -> may put into soul
 )
 
 SKILL_TAG_TO_IDX: Dict[str, int] = {t: i for i, t in enumerate(SKILL_TAGS)}
@@ -676,6 +691,125 @@ def build_default_registry() -> CardRegistry:
         grade=0, power=5000, shield=50000, trigger=TriggerType.OVER,
         over_bonus=OverTriggerBonus.BLESSFAVOR, max_copies=1,
         semantic_caps=(1, 4, 5),
+    )
+
+    # =========================================================================
+    # DECK 5: BRANDT GATE — Destined One of Exceedance, Impauldio (DZ-SS23)
+    # =========================================================================
+    reg.register(
+        code="BG_IMP_G0", name="Falstather",
+        nation=Nation.BRANDT_GATE, kind=CardKind.NORMAL_UNIT,
+        grade=0, power=6000, shield=5000,
+        skills=("starter_draw_second",), semantic_caps=(1,),
+    )
+    reg.register(
+        code="BG_IMP_G1", name="Inno Progrett",
+        nation=Nation.BRANDT_GATE, kind=CardKind.NORMAL_UNIT,
+        grade=1, power=8000, shield=5000,
+        skills=("impauldio_g1_ride",), semantic_caps=(4, 7),
+    )
+    reg.register(
+        code="BG_IMP_G2", name="Dras Evolia",
+        nation=Nation.BRANDT_GATE, kind=CardKind.NORMAL_UNIT,
+        grade=2, power=10000, shield=5000,
+        skills=("impauldio_g2_ride",), semantic_caps=(1, 7),
+    )
+    reg.register(
+        code="BG_IMP_G3", name="Destined One of Exceedance, Impauldio",
+        nation=Nation.BRANDT_GATE, kind=CardKind.NORMAL_UNIT,
+        grade=3, power=13000, shield=0, has_persona_ride=True, has_divine_skill=True,
+        skills=("impauldio_vc",), semantic_caps=(1, 3, 4, 5, 7, 11),
+    )
+    reg.register(
+        code="BG_AD_VOREFRONT", name="Ad Vorefront",
+        nation=Nation.BRANDT_GATE, kind=CardKind.NORMAL_UNIT,
+        grade=1, power=8000, shield=5000,
+        skills=("ad_vorefront",), semantic_caps=(1, 4, 7),
+    )
+    reg.register(
+        code="BG_HEADWAY", name="Headway Router Dragon",
+        nation=Nation.BRANDT_GATE, kind=CardKind.NORMAL_UNIT,
+        grade=1, power=8000, shield=5000,
+        skills=("headway_router",), semantic_caps=(3, 4, 7),
+    )
+    reg.register(
+        code="BG_BREC_ZAALT", name="X-CeeDaNCe, Brec Zaalt",
+        nation=Nation.BRANDT_GATE, kind=CardKind.NORMAL_UNIT,
+        grade=1, power=8000, shield=5000,
+        skills=("brec_zaalt",), semantic_caps=(1, 6, 7, 8),
+    )
+    reg.register(
+        code="BG_CROODELIO", name="Disciple of Stern, Croodelio",
+        nation=Nation.BRANDT_GATE, kind=CardKind.NORMAL_UNIT,
+        grade=2, power=10000, shield=5000,
+        skills=("croodelio",), semantic_caps=(1, 4),
+    )
+    reg.register(
+        code="BG_NEBULA", name="Nebula Invoke Dragon",
+        nation=Nation.BRANDT_GATE, kind=CardKind.NORMAL_UNIT,
+        grade=2, power=10000, shield=5000,
+        skills=("nebula_invoke",), semantic_caps=(4, 7),
+    )
+    reg.register(
+        code="BG_VEARDOL", name="Veardol Heady",
+        nation=Nation.BRANDT_GATE, kind=CardKind.NORMAL_UNIT,
+        grade=2, power=10000, shield=5000,
+        skills=("veardol_heady",), semantic_caps=(0, 1, 7),
+    )
+    reg.register(
+        code="BG_VINDSCHTAR", name="Sky-leap Conversion, Vindschtar",
+        nation=Nation.BRANDT_GATE, kind=CardKind.NORMAL_UNIT,
+        grade=3, power=13000, shield=0, has_persona_ride=True,
+        skills=("vindschtar",), semantic_caps=(0, 1, 4, 7),
+    )
+    reg.register(
+        code="BG_FLUCTUATE", name="Fluctuate Buster Barrage",
+        nation=Nation.BRANDT_GATE, kind=CardKind.BLITZ_ORDER,
+        grade=2, power=0, shield=0,
+        skills=("fluctuate_barrage",), semantic_caps=(3, 4),
+    )
+    reg.register(
+        code="BG_SHROUD", name="Shroud in Darkness",
+        nation=Nation.NONE, kind=CardKind.NORMAL_ORDER,
+        grade=3, power=0, shield=0, max_copies=1,
+        skills=("shroud_darkness",), semantic_caps=(3, 6),
+    )
+    reg.register(
+        code="BG_PG", name="Planet Wall Dragon",
+        nation=Nation.BRANDT_GATE, kind=CardKind.NORMAL_UNIT,
+        grade=1, power=6000, shield=0, is_sentinel=True,
+        skills=("pg_unit",), semantic_caps=(10,),
+    )
+    reg.register(
+        code="BG_CRIT_CLUSTER", name="Chain-like Cluster",
+        nation=Nation.BRANDT_GATE, kind=CardKind.TRIGGER_UNIT,
+        grade=0, power=5000, shield=15000, trigger=TriggerType.CRITICAL,
+        semantic_caps=(5,),
+    )
+    reg.register(
+        code="BG_CRIT_DEKARCOP", name="Patrol Robo, Dekarcop",
+        nation=Nation.BRANDT_GATE, kind=CardKind.TRIGGER_UNIT,
+        grade=0, power=4000, shield=15000, trigger=TriggerType.CRITICAL,
+        skills=("soul_crit_2k",), semantic_caps=(4, 5, 6),
+    )
+    reg.register(
+        code="BG_FRONT_MATEYNA", name="Endearing Vendor, Mateyna",
+        nation=Nation.BRANDT_GATE, kind=CardKind.TRIGGER_UNIT,
+        grade=0, power=0, shield=15000, trigger=TriggerType.FRONT,
+        skills=("front_gc_soul",), semantic_caps=(4, 6),
+    )
+    reg.register(
+        code="BG_HEAL_NABILEM", name="Cardinal Prima, Nabilem",
+        nation=Nation.BRANDT_GATE, kind=CardKind.TRIGGER_UNIT,
+        grade=0, power=5000, shield=15000, trigger=TriggerType.HEAL,
+        semantic_caps=(),
+    )
+    reg.register(
+        code="BG_OT_ELDOBREATH", name="Star Dragon Deity of Infinitude, Eldobreath",
+        nation=Nation.BRANDT_GATE, kind=CardKind.TRIGGER_UNIT,
+        grade=0, power=5000, shield=50000, trigger=TriggerType.OVER,
+        over_bonus=OverTriggerBonus.ELDOBREATH, max_copies=1,
+        semantic_caps=(4, 5),
     )
 
     return reg

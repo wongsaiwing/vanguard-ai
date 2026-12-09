@@ -12,6 +12,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Train Cardfight!! Vanguard Superhuman AI (R-NaD + PPO + PFSP)")
     parser.add_argument("--config", type=str, default=None, help="Path to JSON TrainConfig file")
     parser.add_argument("--preset", type=str, default=None, choices=["tiny", "small", "base", "large"])
+    parser.add_argument("--focus-deck", type=str, default=None, help="Specialist deck name (e.g. impauldio) so learner masters that deck across all matchups")
     parser.add_argument("--iterations", type=int, default=None, help="Override total RL iterations")
     parser.add_argument("--bc-games", type=int, default=None, help="Override BC warm-start games")
     parser.add_argument("--checkpoint-dir", type=str, default=None, help="Directory for checkpoints (use Google Drive on Colab!)")
@@ -22,6 +23,8 @@ def main() -> None:
     cfg = TrainConfig.from_json(args.config) if args.config else TrainConfig()
     if args.preset is not None:
         cfg.model_preset = args.preset
+    if args.focus_deck is not None:
+        cfg.focus_deck = args.focus_deck
     if args.iterations is not None:
         cfg.total_iterations = args.iterations
     if args.bc_games is not None:

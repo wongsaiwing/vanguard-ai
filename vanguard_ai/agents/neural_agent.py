@@ -50,11 +50,17 @@ class NeuralAgent(Agent):
         """Return (action_probs[234], info_value in [-1,1], belief_pred[6]) with ZERO hidden info."""
         self.model.eval()
         obs = encode_observation(engine, state, state.decision_player, include_privileged=False)
+        g_dim = self.model.config.global_feat_dim
+        g_vec = obs.global_feats[:g_dim] if obs.global_feats.shape[0] >= g_dim else np.pad(
+            obs.global_feats, (0, g_dim - obs.global_feats.shape[0])
+        )
+        max_cid = self.model.config.num_cards
+        e_ids = np.minimum(obs.entity_ids, max_cid)
         out = self.model(
-            entity_ids=torch.from_numpy(obs.entity_ids).unsqueeze(0).to(self.device),
+            entity_ids=torch.from_numpy(e_ids).unsqueeze(0).to(self.device),
             entity_feats=torch.from_numpy(obs.entity_feats).unsqueeze(0).to(self.device),
             entity_mask=torch.from_numpy(obs.entity_mask).unsqueeze(0).to(self.device),
-            global_feats=torch.from_numpy(obs.global_feats).unsqueeze(0).to(self.device),
+            global_feats=torch.from_numpy(g_vec).unsqueeze(0).to(self.device),
             legal_mask=torch.from_numpy(obs.legal_mask).unsqueeze(0).to(self.device),
             priv_feats=None,
         )

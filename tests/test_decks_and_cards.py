@@ -25,7 +25,8 @@ def test_default_registry_integrity() -> None:
 
 
 def test_all_default_decks_pass_official_standard_rules() -> None:
-    assert len(DECK_NAMES) == 4
+    assert len(DECK_NAMES) == 5
+    assert "impauldio" in DECK_NAMES
     for name, deck in DEFAULT_DECKS.items():
         validate_deck(deck, DEFAULT_REGISTRY)
         assert len(deck.main_deck_ids) == MAIN_DECK_SIZE

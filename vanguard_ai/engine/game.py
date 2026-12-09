@@ -153,6 +153,15 @@ class VanguardEngine:
         if p.gallmageheld_active and state.turn_player == pid and circle == CIRCLE_VC:
             power += 10_000
 
+        # Impauldio [ACT](VC) continuous front-row buff (+5,000 per 2 AutoMOD gauges until end of turn)
+        if (
+            p.impauldio_front_buff_active
+            and state.turn_player == pid
+            and circle in FRONT_CIRCLES
+            and not p.vg_skills_nullified
+        ):
+            power += 5_000 * (len(p.automod_gauge) // 2)
+
         # Continuous abilities (skip if VC is nullified by Blangdmire Divine Skill)
         if not (circle == CIRCLE_VC and p.vg_skills_nullified):
             skills = c.skills
@@ -176,6 +185,13 @@ class VanguardEngine:
                     vg_c = self._cards[p.circles[CIRCLE_VC].card_id]
                     if vg_c.grade >= 3 and "lianorn_vc" in vg_c.skills:
                         power += 5_000
+                if (
+                    "vindschtar" in skills
+                    and circle != CIRCLE_VC
+                    and state.turn_player == pid
+                    and len(p.automod_gauge) >= 2
+                ):
+                    power += 5_000
         return power
 
     def get_unit_crit(self, state: GameState, pid: int, circle: int) -> int:
@@ -215,6 +231,8 @@ class VanguardEngine:
         if b.attacker_circle == CIRCLE_VC:
             c = self._cards[slot.card_id]
             return max(0, c.base_drive + slot.turn_drive_mod)
+        if b.vindschtar_drive > 0:
+            return b.vindschtar_drive
         return 1 if p.amartinoa_active else 0
 
     def get_card_shield(self, state: GameState, defender_pid: int, card_id: int) -> int:
@@ -223,6 +241,7 @@ class VanguardEngine:
         skills = c.skills
         if not skills:
             return shield
+        def_p = state.players[defender_pid]
         atk_pid = 1 - defender_pid
         atk_p = state.players[atk_pid]
         atk_vg = self._cards[atk_p.circles[CIRCLE_VC].card_id]
@@ -234,6 +253,8 @@ class VanguardEngine:
             atk_crit = self.get_unit_crit(state, atk_pid, state.battle.attacker_circle)
             if atk_crit >= 2 or atk_p.battles_this_turn >= 2:
                 shield += 10_000
+        if "nebula_invoke" in skills and len(def_p.automod_gauge) >= 4:
+            shield += 15_000
         return shield
 
     # =========================================================================
@@ -265,13 +286,21 @@ class VanguardEngine:
             if p.ride_deck:
                 next_ride_card = self._cards[p.ride_deck[0]]
                 if next_ride_card.grade == vg.grade + 1:
-                    for h in range(hand_n):
-                        mask[ACT_RIDE_DECK_BASE + h] = True
+                    if not (
+                        p.xceed_order_active
+                        and next_ride_card.grade >= 3
+                        and "Impauldio" not in next_ride_card.name
+                    ):
+                        for h in range(hand_n):
+                            mask[ACT_RIDE_DECK_BASE + h] = True
             # Normal / Persona Ride from hand (same grade or grade + 1, normal/trigger unit)
             for h in range(hand_n):
                 c = self._cards[p.hand[h]]
                 if c.kind in (CardKind.NORMAL_UNIT, CardKind.TRIGGER_UNIT):
                     if c.grade == vg.grade or c.grade == vg.grade + 1:
+                        # SYSTEM CODE: X-ceed [CONT]: cannot ride G3+ without "Impauldio"
+                        if p.xceed_order_active and c.grade >= 3 and "Impauldio" not in c.name:
+                            continue
                         mask[ACT_RIDE_HAND_BASE + h] = True
             return mask
 
@@ -353,6 +382,12 @@ class VanguardEngine:
                         # Free vs Triple Drive (drive >= 3), else requires another card to discard
                         if atk_drive >= 3 or len(p.hand) >= 2:
                             mask[ACT_GUARD_HAND_BASE + h] = True
+                    elif (
+                        "fluctuate_barrage" in c.skills
+                        and not p.order_played_this_turn
+                        and def_vg.grade >= c.grade
+                    ):
+                        mask[ACT_GUARD_HAND_BASE + h] = True
                 elif c.kind in (CardKind.NORMAL_UNIT, CardKind.TRIGGER_UNIT):
                     if c.grade > def_vg.grade:
                         continue
@@ -699,30 +734,246 @@ class VanguardEngine:
                         revive_remaining=1,
                     ),
                 )
+        if (
+            "headway_router" in skills
+            and len(p.automod_gauge) >= 1
+            and p.energy >= 3
+            and len(p.deck) >= 1
+        ):
+            self._queue_skill(
+                state,
+                PendingSkill(kind="headway_place", player=pid, source_circle=circle, resume_step=resume_step),
+            )
+        if (
+            "veardol_heady" in skills
+            and p.xceed_order_active
+            and len(p.automod_gauge) >= 2
+            and len(p.soul) >= 2
+        ):
+            self._queue_skill(
+                state,
+                PendingSkill(kind="veardol_place", player=pid, source_circle=circle, resume_step=resume_step),
+            )
 
     def _get_drop_revive_candidates(
         self,
         p: PlayerState,
         max_grade: int = 3,
         excluded_grades: Optional[List[int]] = None,
+        excluded_ids: Optional[List[int]] = None,
+        exclude_sentinels: bool = False,
     ) -> List[int]:
         """Return up to 6 distinct valid normal-unit card_ids from Drop Zone (prioritizing high utility)."""
-        excl = set(excluded_grades or ())
+        excl_g = set(excluded_grades or ())
+        excl_id = set(excluded_ids or ())
         seen = set()
         cands: List[int] = []
         # Prefer higher grade / higher power units first so all strategic choices are present
         for cid in p.drop:
-            if cid in seen:
+            if cid in seen or cid in excl_id:
                 continue
             c = self._cards[cid]
             if c.kind != CardKind.NORMAL_UNIT:
                 continue
-            if c.grade > max_grade or c.grade in excl:
+            if exclude_sentinels and c.is_sentinel:
+                continue
+            if c.grade > max_grade or c.grade in excl_g:
                 continue
             seen.add(cid)
             cands.append(cid)
         cands.sort(key=lambda cid: (self._cards[cid].grade, self._cards[cid].power, cid), reverse=True)
         return cands[:MAX_REVIVE_CANDIDATES]
+
+    # =========================================================================
+    # IMPAULDIO / AUTOMOD GAUGE HELPERS
+    # =========================================================================
+
+    def _has_brec_zaalt_discount(self, p: PlayerState) -> bool:
+        if not p.xceed_order_active or p.brec_zaalt_act_used:
+            return False
+        for cid in p.drop:
+            if "brec_zaalt" in self._cards[cid].skills:
+                return True
+        for cid in p.automod_gauge:
+            if "brec_zaalt" in self._cards[cid].skills:
+                return True
+        return False
+
+    def _consume_brec_zaalt(self, p: PlayerState) -> bool:
+        """Remove 1 Brec Zaalt from Drop (preferred) or AutoMOD gauge for 1/turn VG CB -1."""
+        for i in range(len(p.drop) - 1, -1, -1):
+            if "brec_zaalt" in self._cards[p.drop[i]].skills:
+                p.removed.append(p.drop.pop(i))
+                p.brec_zaalt_act_used = True
+                return True
+        for i in range(len(p.automod_gauge) - 1, -1, -1):
+            if "brec_zaalt" in self._cards[p.automod_gauge[i]].skills:
+                p.removed.append(p.automod_gauge.pop(i))
+                p.brec_zaalt_act_used = True
+                return True
+        return False
+
+    def _pick_drop_card_for_gauge(self, p: PlayerState, prefer_ad_vorefront: bool) -> int:
+        """Pop the strategically best card from Drop to place face-up as an AutoMOD gauge."""
+        assert p.drop
+        best_idx = 0
+        best_score = -1e9
+        for i, cid in enumerate(p.drop):
+            c = self._cards[cid]
+            sk = c.skills
+            if prefer_ad_vorefront and "ad_vorefront" in sk:
+                score = 100.0
+            elif "croodelio" in sk:
+                # Keep Croodelio in Drop for free +10k VG defensive power!
+                score = -60.0
+            elif "brec_zaalt" in sk:
+                # Keep Brec Zaalt in Drop so removing it does not reduce AutoMOD gauge count!
+                score = -50.0
+            elif "nebula_invoke" in sk:
+                # Keep Nebula Invoke Dragon in Drop for Fluctuate Buster Barrage (20k shield!)
+                score = -40.0
+            elif "ad_vorefront" in sk:
+                # Save Ad Vorefront in Drop for Impauldio's [ACT] (+5k/+10k!)
+                score = -30.0
+            elif c.kind in (CardKind.NORMAL_ORDER, CardKind.BLITZ_ORDER):
+                score = 35.0
+            elif c.trigger != TriggerType.NONE:
+                score = 30.0
+            elif c.grade == 0:
+                score = 25.0
+            elif c.grade == 1:
+                score = 15.0
+            else:
+                score = 5.0
+            if score > best_score:
+                best_score = score
+                best_idx = i
+        return p.drop.pop(best_idx)
+
+    def _on_card_put_in_damage_zone(self, state: GameState, def_pid: int, was_trigger: bool) -> None:
+        """SYSTEM CODE: X-ceed [AUTO](Order Zone): on opp turn damage -> drop to AutoMOD gauge & VG +5k."""
+        if def_pid == state.turn_player:
+            return
+        p = state.players[def_pid]
+        if not p.xceed_order_active:
+            return
+        if p.drop:
+            gcid = self._pick_drop_card_for_gauge(p, prefer_ad_vorefront=False)
+            p.automod_gauge.append(gcid)
+        if len(p.automod_gauge) >= 4 or (len(p.automod_gauge) <= 3 and not was_trigger):
+            p.circles[CIRCLE_VC].turn_power += 5_000
+
+    def _on_discarded_during_turn(
+        self,
+        state: GameState,
+        pid: int,
+        cid: int,
+        in_ride_phase: bool,
+        resume_step: str,
+        rng: random.Random,
+    ) -> None:
+        """Trigger Impauldio on-discard abilities (Brec Zaalt & Croodelio)."""
+        p = state.players[pid]
+        c = self._cards[cid]
+        if "brec_zaalt" in c.skills and p.xceed_order_active and len(p.deck) >= 2:
+            self._queue_skill(
+                state,
+                PendingSkill(kind="brec_zaalt_discard", player=pid, resume_step=resume_step),
+            )
+        if "croodelio" in c.skills and in_ride_phase:
+            vg = self._cards[p.circles[CIRCLE_VC].card_id]
+            has_imp_vg = "Impauldio" in vg.name or any(
+                "Impauldio" in self._cards[rcid].name for rcid in p.ride_deck
+            )
+            if has_imp_vg and p.deck:
+                n_peek = min(7, len(p.deck))
+                top7 = [p.deck.pop() for _ in range(n_peek)]
+                cands: List[int] = []
+                seen = set()
+                for tcid in top7:
+                    if tcid in seen:
+                        continue
+                    tc = self._cards[tcid]
+                    if tc.grade >= 3 and "shroud_darkness" not in tc.skills:
+                        seen.add(tcid)
+                        cands.append(tcid)
+                cands.sort(key=lambda x: ("Impauldio" in self._cards[x].name, self._cards[x].power), reverse=True)
+                if cands:
+                    self._queue_skill(
+                        state,
+                        PendingSkill(
+                            kind="croodelio_top7",
+                            player=pid,
+                            resume_step=resume_step,
+                            revive_candidates=cands[:MAX_REVIVE_CANDIDATES],
+                            top_cards=top7,
+                        ),
+                    )
+                else:
+                    p.deck.extend(top7)
+                    rng.shuffle(p.deck)
+
+    def _execute_impauldio_normal_act(self, state: GameState, pid: int, rng: random.Random) -> None:
+        p = state.players[pid]
+        p.impauldio_act_used = True
+        p.impauldio_front_buff_active = True
+        if p.drop:
+            gcid = self._pick_drop_card_for_gauge(p, prefer_ad_vorefront=True)
+            gc = self._cards[gcid]
+            other_same = sum(1 for x in p.automod_gauge if x == gcid)
+            p.automod_gauge.append(gcid)
+            if "ad_vorefront" in gc.skills:
+                # [AUTO]: +5,000 to 1 unit (2 units if >=2 other Ad Vorefront in AutoMOD gauge!)
+                n_targets = 2 if other_same >= 2 else 1
+                targets = [fc for fc in FRONT_CIRCLES if p.circles[fc].card_id >= 0]
+                for tc in targets[:n_targets]:
+                    p.circles[tc].turn_power += 5_000
+        if p.deck:
+            n_peek = min(5, len(p.deck))
+            top5 = [p.deck.pop() for _ in range(n_peek)]
+            cands: List[int] = []
+            seen = set()
+            for tcid in top5:
+                if tcid in seen:
+                    continue
+                tc = self._cards[tcid]
+                if tc.kind in (CardKind.NORMAL_UNIT, CardKind.TRIGGER_UNIT) and tc.grade <= 3:
+                    seen.add(tcid)
+                    cands.append(tcid)
+            cands.sort(
+                key=lambda x: (
+                    self._cards[x].kind == CardKind.NORMAL_UNIT,
+                    not self._cards[x].is_sentinel,
+                    self._cards[x].grade,
+                    self._cards[x].power,
+                ),
+                reverse=True,
+            )
+            if cands:
+                self._queue_skill(
+                    state,
+                    PendingSkill(
+                        kind="impauldio_top5_call",
+                        player=pid,
+                        resume_step="main",
+                        revive_candidates=cands[:MAX_REVIVE_CANDIDATES],
+                        top_cards=top5,
+                    ),
+                )
+            else:
+                p.deck.extend(top5)
+                rng.shuffle(p.deck)
+
+    def _execute_impauldio_divine_act(self, state: GameState, pid: int) -> None:
+        p = state.players[pid]
+        p.divine_skill_used = True
+        p.circles[CIRCLE_VC].turn_crit += 1
+        p.circles[CIRCLE_VC].turn_drive_mod += 2
+        if p.hand:
+            self._queue_skill(
+                state,
+                PendingSkill(kind="impauldio_divine_discard", player=pid, resume_step="main"),
+            )
 
     # =========================================================================
     # TURN LIFECYCLE
@@ -731,6 +982,7 @@ class VanguardEngine:
     def _start_turn(self, state: GameState, rng: random.Random) -> None:
         pid = state.turn_player
         p = state.players[pid]
+        opp = state.players[1 - pid]
 
         # 1. Stand Phase
         for slot in p.circles:
@@ -746,6 +998,15 @@ class VanguardEngine:
         p.battles_this_turn = 0
         p.amartinoa_active = False
         p.sentinel_locked = False
+        p.impauldio_act_used = False
+        p.impauldio_front_buff_active = False
+        p.brec_zaalt_act_used = False
+        p.croodelio_guard_used = False
+        p.rode_from_ride_deck_this_turn = False
+        p.rg_drive_performed_this_turn = False
+        # Defender's once-per-turn defensive flags reset on each new turn!
+        opp.order_played_this_turn = False
+        opp.croodelio_guard_used = False
 
         # 2. Draw Phase
         if not self._draw_card(state, pid, 1):
@@ -769,6 +1030,7 @@ class VanguardEngine:
                 slot.reset_turn()
         p.persona_ride_active = False
         p.amartinoa_active = False
+        p.impauldio_front_buff_active = False
         # Blangdmire VG nullification lasts until end of the affected player's turn
         p.vg_skills_nullified = False
         # Rezael miracle heal expires at end of opponent's turn
@@ -840,6 +1102,7 @@ class VanguardEngine:
             p.drop.append(discarded_for_ride_deck)
             new_vg_id = p.ride_deck.pop(0)
             from_hand = False
+            p.rode_from_ride_deck_this_turn = True
         elif ACT_RIDE_HAND_BASE <= action < ACT_RIDE_HAND_BASE + MAX_HAND_SLOTS:
             h = action - ACT_RIDE_HAND_BASE
             new_vg_id = p.remove_hand_index(h, revealed_publicly=True)
@@ -885,17 +1148,29 @@ class VanguardEngine:
         if "lianorn_g1_ride" in old_vg.skills:
             if not self._soul_charge(state, pid, 1):
                 return
-
-        # Trigger Energy Cycler discarded for Ride Deck: EB3 -> Draw 1
-        if discarded_for_ride_deck is not None:
-            dc = self._cards[discarded_for_ride_deck]
-            if "energy_cycler_draw" in dc.skills and p.energy >= 3:
+        if "impauldio_g2_ride" in old_vg.skills and new_vg.grade >= 3 and "Impauldio" in new_vg.name:
+            # Dras Evolia: put top card of deck face-up as AutoMOD gauge, may take 1 gauge to hand!
+            if len(p.deck) == 0:
+                self._end_game(state, 1 - pid, "deck_out")
+                return
+            p.automod_gauge.append(p.deck.pop())
+            if self._check_deck_out(state, pid):
+                return
+            if p.automod_gauge:
+                cands = list(dict.fromkeys(p.automod_gauge))[:MAX_REVIVE_CANDIDATES]
                 self._queue_skill(
                     state,
-                    PendingSkill(kind="energy_cycler", player=pid, resume_step="main"),
+                    PendingSkill(
+                        kind="dras_evolia_take",
+                        player=pid,
+                        resume_step="main",
+                        revive_candidates=cands,
+                    ),
                 )
 
-        # Trigger "when placed on VC" abilities on new VG
+        # Trigger "when placed on VC" abilities on new VG (Inno Progrett puts X-ceed BEFORE discard skills!)
+        if "impauldio_g1_ride" in new_vg.skills and old_vg.grade == 0:
+            p.xceed_order_active = True
         if "varga_g2_ride" in new_vg.skills and p.face_up_damage >= 1:
             self._queue_skill(
                 state,
@@ -916,6 +1191,18 @@ class VanguardEngine:
                 PendingSkill(kind="lianorn_g2_ride", player=pid, resume_step="main"),
             )
 
+        # Trigger Ride-Deck discard abilities (Energy Cycler, Brec Zaalt, Croodelio!)
+        if discarded_for_ride_deck is not None:
+            dc = self._cards[discarded_for_ride_deck]
+            if "energy_cycler_draw" in dc.skills and p.energy >= 3:
+                self._queue_skill(
+                    state,
+                    PendingSkill(kind="energy_cycler", player=pid, resume_step="main"),
+                )
+            self._on_discarded_during_turn(
+                state, pid, discarded_for_ride_deck, in_ride_phase=True, resume_step="main", rng=rng
+            )
+
         self._dispatch_next_skill_or_resume(state, "main", rng)
 
     # =========================================================================
@@ -933,12 +1220,19 @@ class VanguardEngine:
             return len(p.deck) >= 3
         if "condensation_order" in c.skills:
             return p.face_up_damage >= 1 and len(self._get_drop_revive_candidates(p, max_grade=3)) > 0
+        if "shroud_darkness" in c.skills:
+            if p.regalis_used:
+                return False
+            if p.rode_from_ride_deck_this_turn and p.face_up_damage < 1:
+                return False
+            vg_g = self._cards[p.circles[CIRCLE_VC].card_id].grade
+            return len(self._get_drop_revive_candidates(p, max_grade=vg_g, exclude_sentinels=True)) > 0
         return False
 
     def _can_use_unit_act(self, state: GameState, pid: int, circ: int) -> bool:
         p = state.players[pid]
         slot = p.circles[circ]
-        if slot.card_id < 0 or slot.used_act:
+        if slot.card_id < 0:
             return False
         if circ == CIRCLE_VC and p.vg_skills_nullified:
             return False
@@ -948,6 +1242,21 @@ class VanguardEngine:
             return False
         opp = state.players[1 - pid]
         opp_vg = self._cards[opp.circles[CIRCLE_VC].card_id]
+
+        if circ == CIRCLE_VC and "impauldio_vc" in skills:
+            eff_cb = p.face_up_damage + (1 if self._has_brec_zaalt_discount(p) else 0)
+            can_normal = (not p.impauldio_act_used) and len(p.drop) >= 1 and eff_cb >= 1
+            can_divine = (
+                not p.divine_skill_used
+                and opp_vg.grade >= 3
+                and len(p.automod_gauge) >= 4
+                and len(p.hand) >= 1
+                and eff_cb >= 1
+            )
+            return can_normal or can_divine
+
+        if slot.used_act:
+            return False
 
         if circ == CIRCLE_VC:
             if "rezael_vc" in skills:
@@ -1052,6 +1361,31 @@ class VanguardEngine:
                             revive_power_bonus=5_000,
                         ),
                     )
+            elif "shroud_darkness" in c.skills:
+                paid = (not p.rode_from_ride_deck_this_turn) or p.pay_cb(1)
+                if paid:
+                    p.regalis_used = True
+                    vg_g = self._cards[p.circles[CIRCLE_VC].card_id].grade
+                    cands = self._get_drop_revive_candidates(p, max_grade=vg_g, exclude_sentinels=True)
+                    if cands:
+                        self._queue_skill(
+                            state,
+                            PendingSkill(
+                                kind="shroud_revive_pick",
+                                player=pid,
+                                resume_step="main",
+                                revive_candidates=cands,
+                                revive_remaining=2,
+                                revive_max_grade_sum=vg_g,
+                                revive_used_ids=[],
+                                extra_int=cid,  # card_id of Shroud in Darkness (for soul move if <=1 called!)
+                            ),
+                        )
+                    else:
+                        # 0 called -> move Shroud in Darkness from Drop into Soul!
+                        if cid in p.drop:
+                            p.drop.remove(cid)
+                            p.soul.append(cid)
             self._dispatch_next_skill_or_resume(state, "main", rng)
             return
 
@@ -1059,6 +1393,36 @@ class VanguardEngine:
             circ = action - ACT_UNIT_ACT_BASE
             slot = p.circles[circ]
             c = self._cards[slot.card_id]
+
+            if circ == CIRCLE_VC and "impauldio_vc" in c.skills:
+                use_normal = (not p.impauldio_act_used) and len(p.drop) >= 1
+                has_brec = self._has_brec_zaalt_discount(p)
+                if has_brec and p.face_up_damage == 0:
+                    # Only legal way to pay CB1 is Brec Zaalt discount!
+                    self._consume_brec_zaalt(p)
+                    if use_normal:
+                        self._execute_impauldio_normal_act(state, pid, rng)
+                    else:
+                        self._execute_impauldio_divine_act(state, pid)
+                elif has_brec and p.face_up_damage >= 1:
+                    # Strategic choice: remove Brec Zaalt to save CB1, OR pay CB1 normally!
+                    self._queue_skill(
+                        state,
+                        PendingSkill(
+                            kind="brec_zaalt_act_normal" if use_normal else "brec_zaalt_act_divine",
+                            player=pid,
+                            resume_step="main",
+                        ),
+                    )
+                else:
+                    if p.pay_cb(1):
+                        if use_normal:
+                            self._execute_impauldio_normal_act(state, pid, rng)
+                        else:
+                            self._execute_impauldio_divine_act(state, pid)
+                self._dispatch_next_skill_or_resume(state, "main", rng)
+                return
+
             slot.used_act = True
 
             if circ == CIRCLE_VC and "rezael_vc" in c.skills:
@@ -1156,11 +1520,25 @@ class VanguardEngine:
             b_card = self._cards[p.circles[behind].card_id]
             if "painkiller_angel" in b_card.skills:
                 b.pending_painkiller_circle = behind
+            if "ad_vorefront" in b_card.skills:
+                b.pending_ad_vorefront_circle = behind
+            if "soul_crit_2k" in b_card.skills:
+                b.pending_dekarcop_circle = behind
             if "sucuse_boost" in b_card.skills and atk == CIRCLE_VC and p.energy >= 2:
                 self._queue_skill(
                     state,
                     PendingSkill(
                         kind="sucuse_boost",
+                        player=pid,
+                        source_circle=behind,
+                        resume_step="guard",
+                    ),
+                )
+            if "headway_router" in b_card.skills and len(p.automod_gauge) >= 5 and len(p.soul) >= 1:
+                self._queue_skill(
+                    state,
+                    PendingSkill(
+                        kind="headway_boost",
                         player=pid,
                         source_circle=behind,
                         resume_step="guard",
@@ -1243,6 +1621,21 @@ class VanguardEngine:
                     state,
                     PendingSkill(kind="veidrock_attack", player=pid, source_circle=atk, resume_step="guard"),
                 )
+            if "nebula_invoke" in atk_card.skills and len(p.soul) >= 1:
+                self._queue_skill(
+                    state,
+                    PendingSkill(kind="nebula_attack", player=pid, source_circle=atk, resume_step="guard"),
+                )
+            if (
+                "vindschtar" in atk_card.skills
+                and len(p.automod_gauge) >= 4
+                and not p.rg_drive_performed_this_turn
+                and p.face_up_damage >= 1
+            ):
+                self._queue_skill(
+                    state,
+                    PendingSkill(kind="vindschtar_attack", player=pid, source_circle=atk, resume_step="guard"),
+                )
 
         self._dispatch_next_skill_or_resume(state, "guard", rng)
 
@@ -1250,9 +1643,31 @@ class VanguardEngine:
     # PHASE 4 & 5: GUARD STEP
     # =========================================================================
 
-    def _enter_guard_step(self, state: GameState) -> None:
+    def _enter_guard_step(self, state: GameState, rng: Optional[random.Random] = None) -> None:
+        def_pid = 1 - state.turn_player
+        def_p = state.players[def_pid]
+        b = state.battle
+        def_vg = self._cards[def_p.circles[CIRCLE_VC].card_id]
+        # Disciple of Stern, Croodelio [AUTO](Drop): when G3+ VG is attacked, bind self -> VG +10k (1/turn)!
+        if (
+            b.active
+            and b.target_circle == CIRCLE_VC
+            and def_vg.grade >= 3
+            and "Impauldio" in def_vg.name
+            and not def_p.croodelio_guard_used
+            and any("croodelio" in self._cards[cid].skills for cid in def_p.drop)
+        ):
+            state.pending = PendingSkill(
+                kind="croodelio_drop_guard",
+                player=def_pid,
+                resume_step="guard_direct",
+            )
+            state.phase = Phase.SKILL_PROMPT
+            state.decision_player = def_pid
+            return
+
         state.phase = Phase.GUARD
-        state.decision_player = 1 - state.turn_player
+        state.decision_player = def_pid
 
     def _step_guard(self, state: GameState, action: int, rng: random.Random) -> None:
         def_pid = state.decision_player
@@ -1285,6 +1700,33 @@ class VanguardEngine:
                     b.pending_discard_is_elem = True
                     state.phase = Phase.GUARD_DISCARD
                     state.decision_player = def_pid
+                return
+
+            if "fluctuate_barrage" in c.skills:
+                # Fluctuate Buster Barrage (G2 Blitz Order): call up to 2 diff-name G2+ units from Drop to GC,
+                # and give attacked unit +10,000 Power until end of battle!
+                p.order_played_this_turn = True
+                p.drop.append(cid)
+                if b.target_circle >= 0 and p.circles[b.target_circle].card_id >= 0:
+                    p.circles[b.target_circle].battle_power += 10_000
+                # Select up to 2 distinct-name G2+ units in Drop with highest shield value (Nebula = 20k!)
+                cand_indices: List[Tuple[int, str, int]] = []
+                seen_names = set()
+                for idx in range(len(p.drop) - 1, -1, -1):
+                    dcid = p.drop[idx]
+                    dc = self._cards[dcid]
+                    if dc.kind in (CardKind.NORMAL_UNIT, CardKind.TRIGGER_UNIT) and dc.grade >= 2:
+                        if dc.name not in seen_names:
+                            sh = self.get_card_shield(state, def_pid, dcid)
+                            if sh > 0:
+                                seen_names.add(dc.name)
+                                cand_indices.append((sh, dc.name, dcid))
+                cand_indices.sort(key=lambda x: x[0], reverse=True)
+                for sh, _, dcid in cand_indices[:2]:
+                    if dcid in p.drop:
+                        p.drop.remove(dcid)
+                        b.guard_cards.append(dcid)
+                        b.guard_shield += sh
                 return
 
             if "pg_unit" in c.skills:
@@ -1407,6 +1849,7 @@ class VanguardEngine:
             if p.damage_count >= DAMAGE_TO_LOSE:
                 self._end_game(state, 1 - def_pid, "six_damage")
                 return
+            self._on_card_put_in_damage_zone(state, def_pid, was_trigger=False)
             self._resolve_next_damage_check(state, rng)
             return
 
@@ -1447,6 +1890,7 @@ class VanguardEngine:
         b.trigger_player = pid
         b.pending_crit_assign = False
         b.pending_ot_blessfavor_crit = False
+        b.pending_ot_eldobreath = False
 
         if c.trigger == TriggerType.FRONT:
             for fc in FRONT_CIRCLES:
@@ -1481,6 +1925,8 @@ class VanguardEngine:
                     p.amartinoa_active = True
                 elif c.over_bonus == OverTriggerBonus.GALLMAGEHELD:
                     p.gallmageheld_active = True
+                elif c.over_bonus == OverTriggerBonus.ELDOBREATH:
+                    b.pending_ot_eldobreath = True
                 elif c.over_bonus == OverTriggerBonus.BLESSFAVOR:
                     if not self._draw_card(state, pid, 1):
                         return
@@ -1507,6 +1953,16 @@ class VanguardEngine:
         c = self._cards[b.trigger_card_id]
         bonus = OVER_TRIGGER_POWER if c.trigger == TriggerType.OVER else TRIGGER_POWER
         p.circles[circle].turn_power += bonus
+
+        # Eldobreath OverTrigger: Double Power and Critical of ALL front-row units until end of turn!
+        if b.pending_ot_eldobreath:
+            b.pending_ot_eldobreath = False
+            for fc in FRONT_CIRCLES:
+                if p.circles[fc].card_id >= 0:
+                    cur_pow = self.get_unit_power(state, pid, fc)
+                    cur_crit = self.get_unit_crit(state, pid, fc)
+                    p.circles[fc].turn_power += min(200_000_000, cur_pow)
+                    p.circles[fc].turn_crit += cur_crit
 
         if b.pending_crit_assign or b.pending_ot_blessfavor_crit:
             b.pending_crit_assign = False
@@ -1543,9 +1999,11 @@ class VanguardEngine:
         def_pid = b.trigger_player
         p = state.players[def_pid]
         c = self._cards[b.trigger_card_id]
+        placed_in_dmg = False
         if c.trigger != TriggerType.OVER:
             p.damage_cards.append(b.trigger_card_id)
             p.damage_face_up.append(True)
+            placed_in_dmg = True
 
         # Check 6th damage (with Rezael Miracle Heal!)
         if p.damage_count >= DAMAGE_TO_LOSE:
@@ -1555,6 +2013,9 @@ class VanguardEngine:
             else:
                 self._end_game(state, 1 - def_pid, "six_damage")
                 return
+
+        if placed_in_dmg:
+            self._on_card_put_in_damage_zone(state, def_pid, was_trigger=True)
 
         self._resolve_next_damage_check(state, rng)
 
@@ -1571,8 +2032,12 @@ class VanguardEngine:
         atk_p = state.players[atk_pid]
         def_p = state.players[def_pid]
 
-        # Move Guardians to defender's Drop Zone
-        def_p.drop.extend(b.guard_cards)
+        # Move Guardians to defender's Drop Zone (Endearing Vendor, Mateyna may go to Soul!)
+        mateyna_retired: List[int] = []
+        for gcid in b.guard_cards:
+            def_p.drop.append(gcid)
+            if "front_gc_soul" in self._cards[gcid].skills:
+                mateyna_retired.append(gcid)
         b.guard_cards.clear()
 
         # Reset per-battle modifiers
@@ -1585,6 +2050,14 @@ class VanguardEngine:
             b.pending_varga_restand = False
             atk_p.circles[CIRCLE_VC].rested = False
             atk_p.circles[CIRCLE_VC].turn_drive_mod -= 2
+
+        # Vindschtar mandatory end-of-battle bind!
+        if b.pending_vindschtar_bind:
+            b.pending_vindschtar_bind = False
+            if b.attacker_circle != CIRCLE_VC and atk_p.circles[b.attacker_circle].card_id >= 0:
+                vcid = atk_p.circles[b.attacker_circle].card_id
+                atk_p.circles[b.attacker_circle].clear()
+                atk_p.removed.append(vcid)
 
         # Queue optional End-of-Battle skills
         # 1. Varga Divine Skill: 3rd VG attack with Drive +2!
@@ -1632,6 +2105,73 @@ class VanguardEngine:
                         PendingSkill(kind="rosarium", player=atk_pid, source_circle=rc, resume_step="battle_select"),
                     )
 
+        # 4. Veardol Heady: 1st battle of turn attacking G3+ while NOT boosted -> CB1 Stand!
+        if (
+            b.attacker_circle != CIRCLE_VC
+            and atk_p.xceed_order_active
+            and atk_p.battles_this_turn == 1
+            and len(b.boost_circles) == 0
+            and atk_p.face_up_damage >= 1
+            and atk_p.circles[b.attacker_circle].card_id >= 0
+            and "veardol_heady" in self._cards[atk_p.circles[b.attacker_circle].card_id].skills
+        ):
+            tgt_slot = def_p.circles[b.target_circle] if b.target_circle >= 0 else None
+            tgt_grade = self._cards[tgt_slot.card_id].grade if (tgt_slot and tgt_slot.card_id >= 0) else opp_vg.grade
+            if tgt_grade >= 3:
+                self._queue_skill(
+                    state,
+                    PendingSkill(
+                        kind="veardol_restand",
+                        player=atk_pid,
+                        source_circle=b.attacker_circle,
+                        resume_step="battle_select",
+                    ),
+                )
+
+        # 5. Ad Vorefront: end of boosted battle -> EB2(free@>=4g) & retire self -> draw 1!
+        if (
+            b.pending_ad_vorefront_circle >= 0
+            and atk_p.xceed_order_active
+            and atk_p.circles[b.pending_ad_vorefront_circle].card_id >= 0
+            and (len(atk_p.automod_gauge) >= 4 or atk_p.energy >= 2)
+        ):
+            self._queue_skill(
+                state,
+                PendingSkill(
+                    kind="ad_vorefront_boost",
+                    player=atk_pid,
+                    source_circle=b.pending_ad_vorefront_circle,
+                    resume_step="battle_select",
+                ),
+            )
+
+        # 6. Patrol Robo, Dekarcop: end of boosted battle -> put to soul, +2,000 to a unit!
+        if (
+            b.pending_dekarcop_circle >= 0
+            and atk_p.circles[b.pending_dekarcop_circle].card_id >= 0
+        ):
+            self._queue_skill(
+                state,
+                PendingSkill(
+                    kind="dekarcop_soul",
+                    player=atk_pid,
+                    source_circle=b.pending_dekarcop_circle,
+                    resume_step="battle_select",
+                ),
+            )
+
+        # 7. Endearing Vendor, Mateyna: when retired from GC -> defender may put into soul!
+        for mcid in mateyna_retired:
+            self._queue_skill(
+                state,
+                PendingSkill(
+                    kind="mateyna_soul",
+                    player=def_pid,
+                    extra_int=mcid,
+                    resume_step="battle_select",
+                ),
+            )
+
         b.clear()
         self._dispatch_next_skill_or_resume(state, "battle_select", rng)
 
@@ -1677,8 +2217,38 @@ class VanguardEngine:
             elif ps.kind == "blazembar_target":
                 if not any(c != ps.source_circle and p.circles[c].card_id >= 0 for c in FRONT_RG_CIRCLES):
                     continue
-            elif ps.kind == "teithfallt_discard":
+            elif ps.kind in ("teithfallt_discard", "impauldio_divine_discard"):
                 if not p.hand:
+                    continue
+            elif ps.kind == "headway_place":
+                if p.energy < 3 or len(p.automod_gauge) < 1 or len(p.deck) < 1:
+                    continue
+            elif ps.kind == "veardol_place":
+                if not p.xceed_order_active or len(p.automod_gauge) < 2 or len(p.soul) < 2:
+                    continue
+            elif ps.kind == "veardol_restand":
+                if p.face_up_damage < 1 or p.circles[ps.source_circle].card_id < 0 or not p.circles[ps.source_circle].rested:
+                    continue
+            elif ps.kind == "ad_vorefront_boost":
+                if p.circles[ps.source_circle].card_id < 0 or (len(p.automod_gauge) < 4 and p.energy < 2):
+                    continue
+            elif ps.kind == "dekarcop_soul":
+                if p.circles[ps.source_circle].card_id < 0:
+                    continue
+            elif ps.kind == "headway_boost":
+                if len(p.automod_gauge) < 5 or len(p.soul) < 1 or p.circles[ps.source_circle].card_id < 0:
+                    continue
+            elif ps.kind == "nebula_attack":
+                if len(p.soul) < 1 or p.circles[ps.source_circle].card_id < 0:
+                    continue
+            elif ps.kind == "vindschtar_attack":
+                if p.face_up_damage < 1 or len(p.automod_gauge) < 4 or p.rg_drive_performed_this_turn:
+                    continue
+            elif ps.kind == "brec_zaalt_discard":
+                if not p.xceed_order_active or len(p.deck) < 2:
+                    continue
+            elif ps.kind == "mateyna_soul":
+                if ps.extra_int not in p.drop:
                     continue
 
             state.pending = ps
@@ -1688,9 +2258,17 @@ class VanguardEngine:
                 state.phase = Phase.SKILL_TARGET_OPP
             elif ps.kind in ("blazembar_target", "scorching_buff"):
                 state.phase = Phase.SKILL_TARGET_OWN
-            elif ps.kind == "teithfallt_discard":
+            elif ps.kind in ("teithfallt_discard", "impauldio_divine_discard"):
                 state.phase = Phase.SKILL_DISCARD
-            elif ps.kind in ("revive_pick", "rezael_revive_pick"):
+            elif ps.kind in (
+                "revive_pick",
+                "rezael_revive_pick",
+                "shroud_revive_pick",
+                "impauldio_top5_call",
+                "headway_top5_call",
+                "croodelio_top7",
+                "dras_evolia_take",
+            ):
                 state.phase = Phase.SKILL_REVIVE
             else:
                 state.phase = Phase.SKILL_PROMPT
@@ -1701,7 +2279,10 @@ class VanguardEngine:
             state.phase = Phase.MAIN
             state.decision_player = state.turn_player
         elif default_resume == "guard":
-            self._enter_guard_step(state)
+            self._enter_guard_step(state, rng)
+        elif default_resume == "guard_direct":
+            state.phase = Phase.GUARD
+            state.decision_player = 1 - state.turn_player
         elif default_resume == "battle_select":
             state.phase = Phase.BATTLE_SELECT
             state.decision_player = state.turn_player
@@ -1713,6 +2294,18 @@ class VanguardEngine:
         pid = ps.player
         p = state.players[pid]
         opp = state.players[1 - pid]
+
+        if ps.kind in ("brec_zaalt_act_normal", "brec_zaalt_act_divine"):
+            # ACT_ACCEPT = remove Brec Zaalt (0 CB); ACT_PASS = pay CB1 normally!
+            use_normal = ps.kind == "brec_zaalt_act_normal"
+            paid = self._consume_brec_zaalt(p) if action == ACT_ACCEPT else p.pay_cb(1)
+            if paid:
+                if use_normal:
+                    self._execute_impauldio_normal_act(state, pid, rng)
+                else:
+                    self._execute_impauldio_divine_act(state, pid)
+            self._dispatch_next_skill_or_resume(state, resume, rng)
+            return
 
         if action == ACT_ACCEPT:
             k = ps.kind
@@ -1914,6 +2507,112 @@ class VanguardEngine:
                     sl.rested = False
                     sl.turn_power += 5_000
 
+            # --- IMPAULDIO ARCHETYPE SKILLS ---
+            elif k == "brec_zaalt_discard":
+                if self._mill_card(state, pid, 1):
+                    if self._draw_card(state, pid, 1):
+                        if len(p.deck) >= 8:
+                            self._soul_charge(state, pid, 1)
+
+            elif k == "headway_place":
+                if p.pay_eb(3) and p.deck:
+                    vg_g = self._cards[p.circles[CIRCLE_VC].card_id].grade
+                    n_peek = min(5, len(p.deck))
+                    top5 = [p.deck.pop() for _ in range(n_peek)]
+                    cands: List[int] = []
+                    seen = set()
+                    for tcid in top5:
+                        if tcid in seen:
+                            continue
+                        tc = self._cards[tcid]
+                        if (
+                            tc.kind in (CardKind.NORMAL_UNIT, CardKind.TRIGGER_UNIT)
+                            and tc.grade <= vg_g
+                            and "headway_router" not in tc.skills
+                        ):
+                            seen.add(tcid)
+                            cands.append(tcid)
+                    cands.sort(
+                        key=lambda x: (
+                            self._cards[x].kind == CardKind.NORMAL_UNIT,
+                            not self._cards[x].is_sentinel,
+                            self._cards[x].grade,
+                            self._cards[x].power,
+                        ),
+                        reverse=True,
+                    )
+                    if cands:
+                        state.pending_queue.insert(
+                            0,
+                            PendingSkill(
+                                kind="headway_top5_call",
+                                player=pid,
+                                resume_step=resume,
+                                revive_candidates=cands[:MAX_REVIVE_CANDIDATES],
+                                top_cards=top5,
+                            ),
+                        )
+                    else:
+                        p.deck.extend(top5)
+                        rng.shuffle(p.deck)
+
+            elif k == "headway_boost":
+                if p.pay_sb(1):
+                    p.circles[ps.source_circle].battle_power += 5_000
+
+            elif k == "veardol_place":
+                if p.pay_sb(2):
+                    self._draw_card(state, pid, 1)
+
+            elif k == "veardol_restand":
+                if p.pay_cb(1):
+                    p.circles[ps.source_circle].rested = False
+
+            elif k == "nebula_attack":
+                if p.pay_sb(1):
+                    p.circles[ps.source_circle].battle_power += (
+                        15_000 if len(p.automod_gauge) >= 5 else 5_000
+                    )
+
+            elif k == "vindschtar_attack":
+                if p.pay_cb(1):
+                    state.battle.vindschtar_drive = 2 if len(p.automod_gauge) >= 8 else 1
+                    state.battle.pending_vindschtar_bind = True
+                    p.rg_drive_performed_this_turn = True
+
+            elif k == "ad_vorefront_boost":
+                cost = 0 if len(p.automod_gauge) >= 4 else 2
+                if cost == 0 or p.pay_eb(cost):
+                    self._retire_circle(state, pid, ps.source_circle)
+                    self._draw_card(state, pid, 1)
+
+            elif k == "dekarcop_soul":
+                sl = p.circles[ps.source_circle]
+                if sl.card_id >= 0:
+                    dcid = sl.card_id
+                    sl.clear()
+                    p.soul.append(dcid)
+                    # Give +2,000 to a standing front-row unit (or VC) until end of turn
+                    target_c = CIRCLE_VC
+                    for fc in FRONT_RG_CIRCLES:
+                        if p.circles[fc].card_id >= 0 and not p.circles[fc].rested:
+                            target_c = fc
+                            break
+                    p.circles[target_c].turn_power += 2_000
+
+            elif k == "croodelio_drop_guard":
+                for i in range(len(p.drop) - 1, -1, -1):
+                    if "croodelio" in self._cards[p.drop[i]].skills:
+                        p.removed.append(p.drop.pop(i))
+                        p.croodelio_guard_used = True
+                        p.circles[CIRCLE_VC].battle_power += 10_000
+                        break
+
+            elif k == "mateyna_soul":
+                if ps.extra_int in p.drop:
+                    p.drop.remove(ps.extra_int)
+                    p.soul.append(ps.extra_int)
+
         self._dispatch_next_skill_or_resume(state, resume, rng)
 
     def _step_skill_target_own(self, state: GameState, action: int, rng: random.Random) -> None:
@@ -1961,6 +2660,9 @@ class VanguardEngine:
             if h < len(p.hand):
                 dcid = p.remove_hand_index(h, revealed_publicly=True)
                 p.drop.append(dcid)
+                self._on_discarded_during_turn(
+                    state, pid, dcid, in_ride_phase=False, resume_step=resume, rng=rng
+                )
 
         self._dispatch_next_skill_or_resume(state, resume, rng)
 
@@ -1971,12 +2673,53 @@ class VanguardEngine:
         pid = ps.player
         p = state.players[pid]
 
+        # 1. Top-N look-and-call / look-and-add pickers (Impauldio top 5, Headway top 5, Croodelio top 7)
+        if ps.kind in ("impauldio_top5_call", "headway_top5_call", "croodelio_top7"):
+            chosen_cid = -1
+            if ACT_REVIVE_BASE <= action < ACT_REVIVE_BASE + MAX_REVIVE_CANDIDATES:
+                idx = action - ACT_REVIVE_BASE
+                if idx < len(ps.revive_candidates):
+                    chosen_cid = ps.revive_candidates[idx]
+            remaining = list(ps.top_cards)
+            if chosen_cid >= 0 and chosen_cid in remaining:
+                remaining.remove(chosen_cid)
+            p.deck.extend(remaining)
+            rng.shuffle(p.deck)
+
+            if chosen_cid >= 0:
+                if ps.kind == "croodelio_top7":
+                    p.add_hand_card(chosen_cid, revealed_publicly=True)
+                else:
+                    c = self._cards[chosen_cid]
+                    prefer_front = c.grade >= 2
+                    rc = self._best_open_rc(p, back_row_only=False, prefer_front=prefer_front)
+                    self._place_unit_on_rc(
+                        state, pid, rc, chosen_cid, from_drop=False, resume_step=resume
+                    )
+            self._dispatch_next_skill_or_resume(state, resume, rng)
+            return
+
+        # 2. Dras Evolia: optional take 1 card from AutoMOD gauge into hand!
+        if ps.kind == "dras_evolia_take":
+            if ACT_REVIVE_BASE <= action < ACT_REVIVE_BASE + MAX_REVIVE_CANDIDATES:
+                idx = action - ACT_REVIVE_BASE
+                if idx < len(ps.revive_candidates):
+                    chosen_cid = ps.revive_candidates[idx]
+                    if chosen_cid in p.automod_gauge:
+                        p.automod_gauge.remove(chosen_cid)
+                        p.add_hand_card(chosen_cid, revealed_publicly=True)
+            self._dispatch_next_skill_or_resume(state, resume, rng)
+            return
+
+        # 3. Drop Zone revives (Standard / Rezael / Shroud in Darkness)
+        called_this_step = False
         if ACT_REVIVE_BASE <= action < ACT_REVIVE_BASE + MAX_REVIVE_CANDIDATES:
             idx = action - ACT_REVIVE_BASE
             if idx < len(ps.revive_candidates):
                 chosen_cid = ps.revive_candidates[idx]
                 if chosen_cid in p.drop:
                     p.drop.remove(chosen_cid)
+                    called_this_step = True
                     c = self._cards[chosen_cid]
                     prefer_front = c.grade >= 2
                     rc = self._best_open_rc(
@@ -2014,6 +2757,46 @@ class VanguardEngine:
                                         revive_power_bonus=ps.revive_power_bonus,
                                     ),
                                 )
+
+                    # Shroud in Darkness: up to 2 diff-name non-sentinels with sum of grades <= VG grade!
+                    if ps.kind == "shroud_revive_pick" and ps.revive_remaining > 1:
+                        rem_sum = ps.revive_max_grade_sum - c.grade
+                        used_ids = ps.revive_used_ids + [chosen_cid]
+                        next_cands = (
+                            self._get_drop_revive_candidates(
+                                p,
+                                max_grade=min(3, rem_sum),
+                                excluded_ids=used_ids,
+                                exclude_sentinels=True,
+                            )
+                            if rem_sum >= 0
+                            else []
+                        )
+                        if next_cands:
+                            state.pending_queue.insert(
+                                0,
+                                PendingSkill(
+                                    kind="shroud_revive_pick",
+                                    player=pid,
+                                    resume_step=resume,
+                                    revive_candidates=next_cands,
+                                    revive_remaining=ps.revive_remaining - 1,
+                                    revive_max_grade_sum=rem_sum,
+                                    revive_used_ids=used_ids,
+                                    extra_int=ps.extra_int,
+                                ),
+                            )
+                        else:
+                            # Only 1 card called total -> put Shroud in Darkness into Soul!
+                            if ps.extra_int in p.drop:
+                                p.drop.remove(ps.extra_int)
+                                p.soul.append(ps.extra_int)
+
+        # If player stopped early on Shroud in Darkness (called 0 or 1 total), put Shroud into Soul!
+        if ps.kind == "shroud_revive_pick" and not called_this_step:
+            if ps.extra_int in p.drop:
+                p.drop.remove(ps.extra_int)
+                p.soul.append(ps.extra_int)
 
         self._dispatch_next_skill_or_resume(state, resume, rng)
 

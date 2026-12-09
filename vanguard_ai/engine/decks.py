@@ -220,6 +220,32 @@ def build_default_decks(registry: CardRegistry = DEFAULT_REGISTRY) -> Dict[str, 
         registry=registry,
     )
 
+    decks["impauldio"] = _build_deck(
+        name="impauldio",
+        nation=Nation.BRANDT_GATE,
+        ride_codes=("BG_IMP_G0", "BG_IMP_G1", "BG_IMP_G2", "BG_IMP_G3"),
+        main_counts=[
+            ("BG_IMP_G3", 3),
+            ("BG_VINDSCHTAR", 1),
+            ("BG_VEARDOL", 4),
+            ("BG_CROODELIO", 4),
+            ("BG_NEBULA", 3),
+            ("BG_AD_VOREFRONT", 4),
+            ("BG_HEADWAY", 4),
+            ("BG_BREC_ZAALT", 4),
+            ("BG_FLUCTUATE", 2),
+            ("BG_SHROUD", 1),
+            ("BG_PG", 3),
+            ("GEN_ELEM", 1),
+            ("BG_CRIT_CLUSTER", 4),
+            ("BG_CRIT_DEKARCOP", 4),
+            ("BG_FRONT_MATEYNA", 3),
+            ("BG_HEAL_NABILEM", 4),
+            ("BG_OT_ELDOBREATH", 1),
+        ],
+        registry=registry,
+    )
+
     return decks
 
 

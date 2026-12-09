@@ -15,7 +15,8 @@ Cardfight!! Vanguard is a **two-player zero-sum imperfect-information extensive-
 1. **Faithful, High-Speed Standard (DivineZ) Rules Engine (`vanguard_ai/engine/`)**
    - **~30,000+ steps/sec (~200–450 games/sec)** in pure Python (zero C++ build friction on Colab!).
    - Official 2024–2026 Standard rules: **50-card Main Deck + 4-unit Ride Deck + Energy Generator Crest**, Mulligan, Turn-1 no-attack rule, going-second starter draw & +3 Energy, Persona Ride (+10k front row dynamically + Draw 1), Energy Generator (`+3/turn`, max 10, `ACT 1/turn EB7 -> Draw 1`), Boost, Intercept, Sentinels (`PG` + `Elementaria Sanctitude` Blitz Order free vs Triple Drive!), all 5 Trigger types + Nation OverTriggers, 6th-Damage Heal, and **Divine Skills**.
-   - **4 Tournament-Legal Competitive Archetypes** (all validated against official Fighter's Rules):
+   - **5 Tournament-Legal Competitive Archetypes** (all validated against official Fighter's Rules):
+     - **Brandt Gate — `Destined One of Exceedance, Impauldio` (`DZ-SS23` Specialist Build)** (`SYSTEM CODE: X-ceed` AutoMOD Gauge engine, `Veardol Heady` 4-attack combo, `X-CeeDaNCe, Brek Zaalt`, `Saint of Stern Frost, Crudelio`, `Nebula Invoke Dragon`, `Headway Router Dragon`, `Ad Vorefront`, `Vindschtar`, `Fluctuate Buster Barrage`, `Shroud in Darkness` + `Eldobreath` OT)
      - **Dragon Empire — `Fated One of Unparalleled, Varga Dragres`** (Aggro / Triple-VG-Attack / Front-Row Wipe + `Dragveda` OT)
      - **Keter Sanctuary — `Fated One of Miracles, Rezael`** (Midrange / Drop Revival Multi-Attack / 6th-Damage Miracle Heal + `Amartinoa` OT)
      - **Dark States — `Fated One of Zero, Blangdmire`** (Control / Soul-Bind Ramp / 8-Bind Sentinel-Lock & VG Nullification + `Gallmageheld` OT)
@@ -32,7 +33,7 @@ Cardfight!! Vanguard is a **two-player zero-sum imperfect-information extensive-
 
 3. **3-Stage Superhuman Training Pipeline (`vanguard_ai/training/`)**
    - **Stage 1 — Behavior Cloning Warm-Start**: Bootstraps the Transformer in minutes from `HeuristicProAgent` (which plays exact 1-to-pass / 2-to-pass guard math, deck-specific attack sequencing, and trigger splitting).
-   - **Stage 2 — R-NaD + PPO + PFSP League Self-Play**:
+   - **Stage 2 — R-NaD + PPO + PFSP League Self-Play** (supports **Specialist Mode** `--focus-deck impauldio` to focus 100% of training on mastering your exact tournament deck against all matchups!):
      - **Batched Lockstep Rollouts** across `16–64` parallel games per GPU forward pass (high T4/L4/A100 utilization + AMP `bf16`/`fp16`).
      - **R-NaD (Regularized Nash Dynamics)** KL reward shaping + anchor KL loss toward a slowly updating reference policy $\pi_{\text{reg}}$ prevents policy cycling and converges toward Nash Equilibrium.
      - **PFSP (Prioritized Fictitious Self-Play)** League pool samples challenging historical snapshots & `ProHeuristic` proportionally to $(1 - p_{\text{win}})^2$.
@@ -40,47 +41,52 @@ Cardfight!! Vanguard is a **two-player zero-sum imperfect-information extensive-
    - **Stage 3 — Test-Time Belief-Guided Determinized ISMCTS (`vanguard_ai/agents/ismcts.py`)**:
      - Samples multiple consistent hidden opponent hands guided by `belief_pred`, reshuffles both decks (zero cheating!), runs PUCT lookahead using neural priors & `info_value`, and aggregates root visits across worlds.
 
+4. **Live Graphical 1v1 Gameplay on `https://fanguard-d.pages.dev/` (`vanguard_ai/fanguard/`)**
+   - **Exact FanGuard Deck JSON**: [`decks/impauldio_fanguard.json`](decks/impauldio_fanguard.json) (4 Ride + 50 Main + Energy Generator — ready for 1-click import into FanGuard Deck Builder).
+   - **Playwright Live Multiplayer / Solo Bot (`vanguard-fanguard`)**: Connects directly to **`https://fanguard-d.pages.dev/`** (works straight inside Google Colab OR locally!), auto-imports your Impauldio deck, creates or joins a Multiplayer room, scrapes the semantic DOM, runs your trained Neural/ISMCTS model, and plays graphically 1v1 against you!
+   - **Browser Coach HUD & Auto-Player (`vanguard-fanguard-server` + `fanguard_ai_hud.user.js`)**: Runs a local inference endpoint at `http://127.0.0.1:8765` for live Win%, Opponent Hand Belief, Top-3 recommendations, and 1-click auto-play inside your own browser.
+
 ---
 
 ## Quick Start on Google Colab (Recommended)
 
-1. Upload [`notebooks/Train_Vanguard_AI_Colab.ipynb`](notebooks/Train_Vanguard_AI_Colab.ipynb) to **Google Colab** (or open directly from your GitHub repo).
-2. Upload `dist/vanguard-ai.zip` to the root of your Google Drive (`/content/drive/MyDrive/vanguard-ai.zip`) **or** set `REPO_URL` in Cell 2 of the notebook.
-3. In Colab menu: **Runtime → Change runtime type → T4 GPU** (free) or **L4 / A100 GPU** (Colab Pro).
-4. Click **Runtime → Run all**!
-   - Checkpoints automatically persist in `/content/drive/MyDrive/vanguard_ai_runs/<RUN_NAME>/`.
-   - When a Colab session ends, simply reopen and run again with `RESUME_IF_EXISTS = True` to keep climbing Elo indefinitely!
+1. Open [`notebooks/Train_Vanguard_AI_Colab.ipynb`](notebooks/Train_Vanguard_AI_Colab.ipynb) in **Google Colab** (click the badge above).
+2. In Colab menu: **Runtime → Change runtime type → T4 GPU** (free) or **L4 / A100 GPU** (Colab Pro).
+3. Run **Cells 1–5** to train your **`impauldio_specialist_v1`** model (checkpoints persist automatically in `/content/drive/MyDrive/vanguard_ai_runs/`).
+4. Run **Cell 8** (`LAUNCH_FANGUARD_BOT = True`) right inside Colab to host/join a live Multiplayer room on **`https://fanguard-d.pages.dev/`** and duel your trained Impauldio AI graphically!
 
 ### Recommended Colab Presets
 
-| Hardware | Config File | Model Preset | Params | Parallel Envs | Target Iterations | Est. Wall Time |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| CPU (Local Smoke) | `configs/local_smoke.json` | `tiny` | ~240K | 12 | 25 | ~5–8 min |
-| Colab Free **T4 (16 GB)** | `configs/colab_t4_fast.json` | `base` | ~3.2M | 32 | 400 | ~2–3 hrs |
-| Colab Pro **L4 / A100 (24–40 GB)** | `configs/colab_a100_pro.json` | `large` | ~10.8M | 64 | 1,500+ | ~6–12 hrs |
+| Hardware | Config File | Focus Deck | Model Preset | Params | Parallel Envs | Target Iterations | Est. Wall Time |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| CPU (Local Smoke) | `configs/local_smoke.json` | All 5 | `tiny` | ~240K | 12 | 25 | ~5–8 min |
+| Colab **T4/L4 (Specialist)** | `configs/colab_impauldio_focus.json` | `impauldio` | `base` | ~3.2M | 32 | 400 | ~2–3 hrs |
+| Colab Free **T4 (All Decks)** | `configs/colab_t4_fast.json` | All 5 | `base` | ~3.2M | 32 | 400 | ~2–3 hrs |
+| Colab Pro **L4 / A100 (24–40 GB)** | `configs/colab_a100_pro.json` | All 5 | `large` | ~10.8M | 64 | 1,500+ | ~6–12 hrs |
 
 ---
 
-## Local CLI Usage
+## Local CLI & FanGuard Live Play Usage
 
 ```bash
-# Install in editable mode
-pip install -e ".[dev]"
+# Install with dev + Playwright FanGuard bridge
+pip install -e ".[dev,fanguard]"
+playwright install chromium
 
-# Run full unit & integration test suite (including strict zero-leakage test!)
+# Run full unit & integration test suite (including Impauldio mechanics, FanGuard bridge & zero-leakage test!)
 pytest -v
 
-# Benchmark simulator speed & 4x4 deck matchup matrix
-python scripts/benchmark_engine.py
+# Train Impauldio specialist locally / on GPU
+vanguard-train --config configs/colab_impauldio_focus.json --focus-deck impauldio
 
-# Train via CLI
-vanguard-train --config configs/local_smoke.json
+# Play LIVE 1v1 graphically on https://fanguard-d.pages.dev/ (Multiplayer room vs YOU!)
+vanguard-fanguard --checkpoint best_model.pt --mode multi --create-room --headed --mcts-sims 24
 
-# Run Round-Robin Elo Tournament (including Belief-Guided ISMCTS!)
-vanguard-eval --checkpoint checkpoints/local_validation/best_model.pt --games 20 --with-ismcts --dets 4 --sims 16
+# Or join your existing FanGuard Multiplayer room code
+vanguard-fanguard --checkpoint best_model.pt --mode multi --join-room YOUR_CODE --headed --mcts-sims 24
 
-# Play interactively against your trained AI (with live Win% & Opponent-Hand Belief Coach!)
-vanguard-play --checkpoint checkpoints/local_validation/best_model.pt --your-deck varga_dragres --ai-deck rezael --use-ismcts
+# Or run the local HUD server + Tampermonkey userscript (vanguard_ai/fanguard/fanguard_ai_hud.user.js)
+vanguard-fanguard-server --checkpoint best_model.pt --mcts-sims 16
 ```
 
 ---

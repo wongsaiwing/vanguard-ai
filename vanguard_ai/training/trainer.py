@@ -38,6 +38,7 @@ class TrainConfig:
     # Architecture
     model_preset: str = "base"
     deck_pool: Tuple[str, ...] = DECK_NAMES
+    focus_deck: Optional[str] = None  # If set (e.g. "impauldio"), learner always plays this deck across all matchups!
     seed: int = 42
 
     # Stage 1: Behavior Cloning Warm-Start
@@ -204,8 +205,15 @@ class VanguardTrainer:
         actions_l, outcomes_l = [], []
 
         for g_idx in range(self.cfg.bc_games):
-            d0 = decks[g_idx % len(decks)]
-            d1 = decks[(g_idx // len(decks) + g_idx) % len(decks)]
+            if self.cfg.focus_deck:
+                opp_d = decks[g_idx % len(decks)]
+                if g_idx % 2 == 0:
+                    d0, d1 = self.cfg.focus_deck, opp_d
+                else:
+                    d0, d1 = opp_d, self.cfg.focus_deck
+            else:
+                d0 = decks[g_idx % len(decks)]
+                d1 = decks[(g_idx // len(decks) + g_idx) % len(decks)]
             state = self.engine.new_game(d0, d1, rng=self.rng, first_player=g_idx % 2)
             seat_records: List[List[Tuple[EncodedObs, int]]] = [[], []]
 
@@ -217,6 +225,8 @@ class VanguardTrainer:
                 self.engine.step(state, act, rng=self.rng)
 
             for pid in (0, 1):
+                if self.cfg.focus_deck and state.players[pid].deck_name != self.cfg.focus_deck:
+                    continue
                 recs = seat_records[pid]
                 T = len(recs)
                 if T == 0:
@@ -348,14 +358,27 @@ class VanguardTrainer:
         n_envs = min(self.cfg.num_parallel_envs, target_episodes)
 
         def _spawn_slot() -> Dict:
-            d0 = self.rng.choice(decks)
-            d1 = self.rng.choice(decks)
-            fp = self.rng.randint(0, 1)
-            st = self.engine.new_game(d0, d1, rng=self.rng, first_player=fp)
             opp_kind, _ = self.league.sample_opponent(self.rng)
             if opp_kind == "snapshot" and snapshot_model is None:
                 opp_kind = "self"
             learner_seat = self.rng.randint(0, 1)
+            if self.cfg.focus_deck:
+                if opp_kind in ("self", "snapshot"):
+                    # Mirror self-play & PFSP league snapshots on focus_deck!
+                    d0 = self.cfg.focus_deck
+                    d1 = self.cfg.focus_deck
+                else:
+                    # HeuristicProAgent pilots the entire meta deck_pool against our focus_deck!
+                    opp_d = self.rng.choice(decks)
+                    if learner_seat == 0:
+                        d0, d1 = self.cfg.focus_deck, opp_d
+                    else:
+                        d0, d1 = opp_d, self.cfg.focus_deck
+            else:
+                d0 = self.rng.choice(decks)
+                d1 = self.rng.choice(decks)
+            fp = self.rng.randint(0, 1)
+            st = self.engine.new_game(d0, d1, rng=self.rng, first_player=fp)
             return {
                 "state": st,
                 "opp_kind": opp_kind,
@@ -768,6 +791,7 @@ class VanguardTrainer:
             deck_pool=list(self.cfg.deck_pool),
             seed=5000 + self.iteration * 37,
             engine=self.engine,
+            focus_deck_a=self.cfg.focus_deck,
         )
         vs_rnd = evaluate_match(
             agent,
@@ -776,6 +800,7 @@ class VanguardTrainer:
             deck_pool=list(self.cfg.deck_pool),
             seed=9000 + self.iteration * 37,
             engine=self.engine,
+            focus_deck_a=self.cfg.focus_deck,
         )
         # Ground Elo relative to ProHeuristic = 1400
         est_elo = 1400.0 + elo_diff_from_winrate(vs_pro.winrate_a)

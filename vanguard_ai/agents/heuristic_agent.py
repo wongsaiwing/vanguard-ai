@@ -118,19 +118,35 @@ class HeuristicProAgent(Agent):
         c = engine.card(card_id)
         vg = engine.card(p.circles[CIRCLE_VC].card_id)
 
-        # Energy cycler during ride deck discard is HUGE value!
-        if state.phase == Phase.RIDE and "energy_cycler_draw" in c.skills and p.energy >= 3:
-            return 100.0
+        # Impauldio Ride Phase discard superstars: Croodelio (top-7 G3 search + 10k drop guard) & Brec Zaalt (mill+draw+SC1 + CB-1)!
+        if state.phase == Phase.RIDE:
+            if "croodelio" in c.skills and p.deck_name == "impauldio":
+                return 110.0
+            if "brec_zaalt" in c.skills and p.xceed_order_active and len(p.deck) >= 8:
+                return 105.0
+            if "energy_cycler_draw" in c.skills and p.energy >= 3:
+                return 100.0
+        # Outside Ride Phase (e.g. Impauldio Divine Skill discard): Brec Zaalt triggers on ANY discard during your turn!
+        if state.turn_player == pid and "brec_zaalt" in c.skills and p.xceed_order_active and len(p.deck) >= 8:
+            return 95.0
         # Never discard OverTrigger or Sentinels unless forced
         if c.trigger == TriggerType.OVER:
             return -90.0
         if c.is_sentinel:
             return -80.0
         # Keep Persona Ride copy!
-        if c.has_persona_ride and c.grade == 3:
+        if c.has_persona_ride and c.grade == 3 and (p.deck_name != "impauldio" or "Impauldio" in c.name):
             # Keep at least 1 copy for Persona Ride; extra copies can be discarded if needed
             copies = sum(1 for cid in p.hand if cid == card_id)
             return -65.0 if copies <= 1 else -10.0
+        # In Impauldio, stocking Ad Vorefront (for ACT +5k) / Croodelio (+10k guard) / Nebula (Barrage 20k) in Drop is great!
+        if p.deck_name == "impauldio":
+            if "ad_vorefront" in c.skills and not any("ad_vorefront" in engine.card(d).skills for d in p.drop):
+                return 55.0
+            if "croodelio" in c.skills and not any("croodelio" in engine.card(d).skills for d in p.drop):
+                return 52.0
+            if "fluctuate_barrage" in c.skills:
+                return -25.0
         # In Rezael, discarding Cadwalla/Nobia into Drop stocks the revive toolbox!
         if p.deck_name == "rezael" and ("cadwalla_drop_10k" in c.skills or "nobia_drop_cc" in c.skills):
             return 55.0
@@ -165,20 +181,24 @@ class HeuristicProAgent(Agent):
         p = state.players[state.decision_player]
         kept_pr = False
         kept_pg = False
+        kept_barrage = False
         for i in range(min(5, len(p.hand))):
             if p.mulligan_flags[i]:
                 continue
             cid = p.hand[i]
             c = engine.card(cid)
             keep = False
-            if c.has_persona_ride and not kept_pr:
+            if c.has_persona_ride and (p.deck_name != "impauldio" or "Impauldio" in c.name) and not kept_pr:
                 keep = True
                 kept_pr = True
             elif c.is_sentinel and not kept_pg:
                 keep = True
                 kept_pg = True
-            elif "energy_cycler_draw" in c.skills:
+            elif "croodelio" in c.skills or "brec_zaalt" in c.skills or "energy_cycler_draw" in c.skills:
                 keep = True
+            elif "fluctuate_barrage" in c.skills and not kept_barrage:
+                keep = True
+                kept_barrage = True
             elif c.trigger == TriggerType.NONE and c.kind == CardKind.NORMAL_UNIT and c.grade in (1, 2):
                 keep = True
             elif c.kind == CardKind.NORMAL_ORDER and c.grade <= 2:
@@ -226,19 +246,28 @@ class HeuristicProAgent(Agent):
     def _choose_main(self, engine: VanguardEngine, state: GameState, mask: np.ndarray) -> int:
         pid = state.decision_player
         p = state.players[pid]
+        opp = state.players[1 - pid]
         vg = engine.card(p.circles[CIRCLE_VC].card_id)
 
-        # 1. Use Energy Generator EB7 Draw whenever available (if safe from deck-out)
-        if mask[ACT_ENERGY_DRAW] and len(p.deck) > 10 and (p.energy >= 9 or p.deck_name != "blangdmire"):
-            return ACT_ENERGY_DRAW
+        # 1. Use Energy Generator EB7 Draw whenever available (if safe from deck-out; Impauldio saves EB3 for Headway if needed)
+        if mask[ACT_ENERGY_DRAW] and len(p.deck) > 10:
+            if p.energy >= 9 or (p.deck_name != "blangdmire" and p.deck_name != "impauldio"):
+                return ACT_ENERGY_DRAW
 
-        # 2. Use beneficial Unit [ACT] abilities (Rezael Divine, Lianorn revive, Zamuug ramp, Teithfallt, Midhat)
+        # 2. Use beneficial Unit [ACT] abilities (Impauldio ACT/Divine, Rezael Divine, Lianorn, Zamuug, Teithfallt, Midhat)
         for circ in range(NUM_CIRCLES):
             act = ACT_UNIT_ACT_BASE + circ
             if not mask[act]:
                 continue
             c = engine.card(p.circles[circ].card_id)
-            if circ == CIRCLE_VC and "rezael_vc" in c.skills:
+            if circ == CIRCLE_VC and "impauldio_vc" in c.skills:
+                if not p.impauldio_act_used and len(p.drop) >= 1:
+                    return act  # Always use Impauldio normal ACT (gauge + top-5 call + front row buff!)
+                # Otherwise Divine Skill (+1 Crit / +2 Drive = Quadruple Drive!)
+                if len(p.hand) >= 2 and len(p.deck) >= 8:
+                    if opp.damage_count >= 2 or p.persona_ride_active or len(p.automod_gauge) >= 6:
+                        return act
+            elif circ == CIRCLE_VC and "rezael_vc" in c.skills:
                 # Activate Rezael Divine Skill once G3 opp & either >=1 Crit in drop or damage >= 3
                 crits_in_drop = sum(1 for d in p.drop if engine.card(d).trigger == TriggerType.CRITICAL)
                 if crits_in_drop >= 1 or p.damage_count >= 3:
@@ -264,6 +293,11 @@ class HeuristicProAgent(Agent):
                 oc = engine.card(p.hand[h])
                 if ("abyssal_order" in oc.skills or "miracle_order" in oc.skills) and len(p.deck) <= 10:
                     continue
+                if "shroud_darkness" in oc.skills:
+                    # Play Shroud in Darkness when free (Persona/non-ride-deck turn) or when open front/back slots need units
+                    open_slots = sum(1 for rc in RG_CIRCLES if p.circles[rc].card_id < 0)
+                    if open_slots == 0 and p.rode_from_ride_deck_this_turn:
+                        continue
                 return act
 
         # 4. Fix misaligned columns (e.g., booster in front row, attacker in back row)
@@ -304,7 +338,7 @@ class HeuristicProAgent(Agent):
                 c = engine.card(cid)
                 if c.kind != CardKind.NORMAL_UNIT or c.is_sentinel:
                     continue
-                if c.has_persona_ride and c.grade == 3 and vg.grade >= 2:
+                if c.has_persona_ride and c.grade == 3 and vg.grade >= 2 and (p.deck_name != "impauldio" or "Impauldio" in c.name):
                     continue  # Save Persona Ride!
                 if c.grade < 2 and vg.grade >= 2:
                     continue  # Prefer G2/G3 in front row
@@ -315,6 +349,12 @@ class HeuristicProAgent(Agent):
                     val += 5.0
                 if "veidrock" in c.skills or "zero_shade" in c.skills:
                     val += 5.0
+                if "veardol_heady" in c.skills:
+                    val += 9.0
+                if "nebula_invoke" in c.skills:
+                    val += 6.0 if len(p.automod_gauge) >= 5 else 3.0
+                if "vindschtar" in c.skills:
+                    val += 8.0 if len(p.automod_gauge) >= 4 else 1.0
                 if val > best_val:
                     best_val = val
                     best_h = h
@@ -348,6 +388,10 @@ class HeuristicProAgent(Agent):
                     val += 5.0
                 if "zamuug_ramp" in c.skills:
                     val += 6.0
+                if "headway_router" in c.skills:
+                    val += 10.0 if (len(p.automod_gauge) >= 1 and p.energy >= 3) else 4.0
+                if "ad_vorefront" in c.skills:
+                    val += 7.0 if p.xceed_order_active else 3.0
                 if val > best_val:
                     best_val = val
                     best_h = h
@@ -365,7 +409,23 @@ class HeuristicProAgent(Agent):
         p = state.players[pid]
         opp = state.players[1 - pid]
         vg = engine.card(p.circles[CIRCLE_VC].card_id)
+        opp_vg = engine.card(opp.circles[CIRCLE_VC].card_id)
         opp_vg_pow = engine.get_unit_power(state, 1 - pid, CIRCLE_VC)
+
+        # Impauldio 4-attack combo: if Veardol Heady is standing on 1st battle of turn vs G3+ VG & CB>=1,
+        # attack FIRST with Veardol Heady UNBOOSTED -> CB1 Stand!
+        if (
+            p.xceed_order_active
+            and p.battles_this_turn == 0
+            and opp_vg.grade >= 3
+            and p.face_up_damage >= 1
+        ):
+            for rc in FRONT_RG_CIRCLES:
+                sl = p.circles[rc]
+                if sl.card_id >= 0 and not sl.rested and "veardol_heady" in engine.card(sl.card_id).skills:
+                    act = encode_attack_action(rc, CIRCLE_VC, 0)
+                    if mask[act] and engine.get_unit_power(state, pid, rc) >= opp_vg_pow:
+                        return act
 
         # Decide whether Front-Row RGs MUST attack before VG!
         # Varga wipes own front row, Rezael calls over rested front row, Lianorn restands Rosarium!
@@ -414,8 +474,9 @@ class HeuristicProAgent(Agent):
                         )
                     tgt_pow = engine.get_unit_power(state, 1 - pid, tgt)
 
-                    # Skip hopeless RG attacks that can't even hit without triggers (unless VG with drive checks!)
-                    if atk != CIRCLE_VC and atk_pow < tgt_pow:
+                    # Skip hopeless RG attacks that can't even hit without triggers (unless VG with drive checks or Vindschtar!)
+                    is_vind = atk != CIRCLE_VC and "vindschtar" in engine.card(slot.card_id).skills and len(p.automod_gauge) >= 4
+                    if atk != CIRCLE_VC and not is_vind and atk_pow < tgt_pow:
                         continue
 
                     score = 0.0
@@ -436,6 +497,9 @@ class HeuristicProAgent(Agent):
                         # In Varga, attack with Blazembar before other RG so bounce protection triggers
                         if "blazembar" in engine.card(slot.card_id).skills:
                             score += 6.0
+                        # In Impauldio, swing Vindschtar before final RG so its drive checks feed the last RG!
+                        if is_vind:
+                            score += 5.0
 
                     # Boost preference
                     if boost == 1:
@@ -453,6 +517,22 @@ class HeuristicProAgent(Agent):
     # -------------------------------------------------------------------------
     # GUARD STEP — EXACT SHIELD & PERFECT GUARD MATHEMATICS
     # -------------------------------------------------------------------------
+
+    def _fluctuate_effective_shield(self, engine: VanguardEngine, state: GameState, def_pid: int) -> int:
+        """Compute exact total defensive value of Fluctuate Buster Barrage (+10k + top 2 diff-name G2+ from Drop)."""
+        p = state.players[def_pid]
+        seen_names = set()
+        sh_list: List[int] = []
+        for dcid in p.drop:
+            dc = engine.card(dcid)
+            if dc.kind in (CardKind.NORMAL_UNIT, CardKind.TRIGGER_UNIT) and dc.grade >= 2:
+                if dc.name not in seen_names:
+                    sh = engine.get_card_shield(state, def_pid, dcid)
+                    if sh > 0:
+                        seen_names.add(dc.name)
+                        sh_list.append(sh)
+        sh_list.sort(reverse=True)
+        return 10_000 + sum(sh_list[:2])
 
     def _choose_guard(self, engine: VanguardEngine, state: GameState, mask: np.ndarray) -> int:
         def_pid = state.decision_player
@@ -476,10 +556,6 @@ class HeuristicProAgent(Agent):
         lethal = (p.damage_count + atk_crit) >= 6
 
         # Target guard threshold based on drives:
-        # 0 drives (RG or Varga 2nd swing): need cur_def > atk_pow (i.e. +5000 over atk_pow)
-        # 1 drive: 1-to-pass (+15,000) or no-pass (+5,000)
-        # 2 drives: 2-to-pass (+15,000 over atk_pow) if affordable, else 1-to-pass (+5,000)
-        # 3 drives (Lianorn): 2-to-pass (+25,000) or PG!
         if atk_drive == 0:
             desired_def = atk_pow + 5_000
         elif atk_drive == 1:
@@ -493,18 +569,19 @@ class HeuristicProAgent(Agent):
         if cur_def >= desired_def:
             return ACT_PASS
 
-        # Early-game damage taking for CB!
-        # At 0..2 damage against 1-crit attack, take damage to gain CB & save hand shield!
+        # Early-game damage taking for CB & Impauldio AutoMOD Gauge!
         if not lethal and b.guard_shield == 0:
             if p.damage_count <= 2 and atk_crit == 1:
-                if atk_pow >= def_base + 15_000 or p.face_up_damage == 0:
+                if atk_pow >= def_base + 15_000 or p.face_up_damage == 0 or (
+                    p.xceed_order_active and len(p.automod_gauge) < 4 and len(p.drop) >= 1
+                ):
                     return ACT_PASS
             if p.damage_count == 3 and atk_crit == 1 and atk_drive == 0 and (atk_pow - def_base) >= 20_000:
                 return ACT_PASS
 
         needed_shield = desired_def - cur_def
 
-        # Check if we should use a Sentinel / Perfect Guard (Elementaria first vs Triple Drive!)
+        # Check if we should use a Sentinel / Perfect Guard (Elementaria first vs Triple/Quad Drive!)
         pg_actions: List[Tuple[float, int]] = []
         for h in range(min(len(p.hand), MAX_HAND_SLOTS)):
             act = ACT_GUARD_HAND_BASE + h
@@ -515,7 +592,6 @@ class HeuristicProAgent(Agent):
                     pg_actions.append((prio, act))
 
         if pg_actions and b.guard_shield == 0:
-            # Use PG against lethal high-power/drive attacks, >=2 crit, Triple Drive, or massive power (>=35k gap)
             use_pg = False
             if atk_drive >= 3:
                 use_pg = True
@@ -529,7 +605,7 @@ class HeuristicProAgent(Agent):
                 pg_actions.sort(reverse=True)
                 return pg_actions[0][1]
 
-        # Gather all non-sentinel shield options (Intercepts + Hand Shields)
+        # Gather all non-sentinel shield options (Intercepts + Fluctuate Buster Barrage + Hand Shields)
         shield_opts: List[Tuple[int, float, int]] = []  # (shield_val, cost_penalty, action)
         if mask[ACT_INTERCEPT_FL]:
             sh = engine.get_card_shield(state, def_pid, p.circles[CIRCLE_FL].card_id)
@@ -546,6 +622,10 @@ class HeuristicProAgent(Agent):
             c = engine.card(cid)
             if c.is_sentinel:
                 continue
+            if "fluctuate_barrage" in c.skills:
+                sh = self._fluctuate_effective_shield(engine, state, def_pid)
+                shield_opts.append((sh, 0.65, act))
+                continue
             sh = engine.get_card_shield(state, def_pid, cid)
             if sh <= 0:
                 continue
@@ -555,6 +635,8 @@ class HeuristicProAgent(Agent):
                 pen = 5.0 if not lethal else 1.5
             elif c.trigger != TriggerType.NONE:
                 pen = 0.8
+            elif "nebula_invoke" in c.skills and sh >= 20_000:
+                pen = 0.75  # 20k shield Nebula Invoke Dragon!
             else:
                 pen = 1.2
             shield_opts.append((sh, pen, act))
@@ -656,14 +738,42 @@ class HeuristicProAgent(Agent):
         p = state.players[ps.player]
         k = ps.kind
         # Avoid self-deck-out on draw/SC skills when deck is very low
-        if k in ("veidrock_place", "sucuse_boost", "energy_cycler", "painkiller") and len(p.deck) <= 10:
+        if k in (
+            "veidrock_place", "sucuse_boost", "energy_cycler", "painkiller",
+            "brec_zaalt_discard", "veardol_place", "ad_vorefront_boost",
+        ) and len(p.deck) <= 10:
             return ACT_PASS
+        if k in ("brec_zaalt_act_normal", "brec_zaalt_act_divine"):
+            # Use Brec Zaalt from Drop for free; only remove from AutoMOD gauge if CB is scarce or gauge is odd!
+            in_drop = any("brec_zaalt" in engine.card(cid).skills for cid in p.drop)
+            if in_drop or p.face_up_damage <= 1 or (len(p.automod_gauge) % 2 == 1 and len(p.automod_gauge) >= 5):
+                return ACT_ACCEPT
+            return ACT_PASS
+        if k == "croodelio_drop_guard":
+            # Bind Croodelio from Drop for free +10k VG shield against real threats (or when not taking early dmg)
+            b = state.battle
+            atk_pow = engine.get_attack_power(state)
+            def_pow = engine.get_unit_power(state, ps.player, CIRCLE_VC)
+            atk_crit = engine.get_unit_crit(state, 1 - ps.player, b.attacker_circle)
+            if p.damage_count >= 3 or atk_crit >= 2 or (atk_pow - def_pow) >= 10_000:
+                return ACT_ACCEPT
+            return ACT_PASS
+        if k == "mateyna_soul":
+            return ACT_ACCEPT if (len(p.drop) >= 2 or len(p.soul) < 3) else ACT_PASS
+        if k == "headway_boost":
+            return ACT_ACCEPT if len(p.soul) >= 2 or state.players[1 - ps.player].damage_count >= 4 else ACT_PASS
+        if k == "nebula_attack":
+            return ACT_ACCEPT if (len(p.automod_gauge) >= 5 or len(p.soul) >= 2) else ACT_PASS
+        if k == "veardol_place":
+            return ACT_ACCEPT if len(p.soul) >= 2 else ACT_PASS
         if k in (
             "varga_attack", "varga_divine", "boulder_axe", "rezael_attack",
             "blangdmire_attack", "blangdmire_divine", "lianorn_triple_boost",
             "rosarium", "energy_cycler", "veidrock_place", "veidrock_attack",
             "zero_shade_place", "nobia_drop", "diantha_place", "sucuse_boost",
             "varga_g2_ride", "rezael_g2_ride", "lianorn_g2_ride", "blazembar",
+            "brec_zaalt_discard", "headway_place", "veardol_restand",
+            "vindschtar_attack", "ad_vorefront_boost", "dekarcop_soul",
         ):
             return ACT_ACCEPT
         if k == "painkiller":
@@ -702,7 +812,41 @@ class HeuristicProAgent(Agent):
         ps = state.pending
         if ps is None or not ps.revive_candidates:
             return ACT_PASS
-        # Prefer Cadwalla (+10k from drop!), Nobia (CC1!), Boulder Axe, Rosarium, or highest power
+        p = state.players[ps.player]
+
+        # Dras Evolia: take from AutoMOD gauge ONLY for high-value hand pieces (Persona Ride Impauldio, PG, Veardol)!
+        if ps.kind == "dras_evolia_take":
+            best_act = ACT_PASS
+            best_val = 0.0
+            for i, cid in enumerate(ps.revive_candidates):
+                act = ACT_REVIVE_BASE + i
+                if not mask[act]:
+                    continue
+                c = engine.card(cid)
+                val = -5.0
+                if c.has_persona_ride and "Impauldio" in c.name:
+                    val = 25.0
+                elif c.is_sentinel:
+                    val = 18.0
+                elif "veardol_heady" in c.skills and len(p.automod_gauge) >= 2:
+                    val = 12.0
+                if val > best_val:
+                    best_val = val
+                    best_act = act
+            return best_act
+
+        # Croodelio Top-7: always take Persona Ride Impauldio first, else Vindschtar!
+        if ps.kind == "croodelio_top7":
+            for i, cid in enumerate(ps.revive_candidates):
+                act = ACT_REVIVE_BASE + i
+                if mask[act] and "Impauldio" in engine.card(cid).name:
+                    return act
+            for i in range(len(ps.revive_candidates)):
+                if mask[ACT_REVIVE_BASE + i]:
+                    return ACT_REVIVE_BASE + i
+            return ACT_PASS
+
+        # Top-5 call (Impauldio / Headway) or Drop revive (Rezael / Lianorn / Shroud in Darkness)
         best_act = ACT_PASS
         best_val = -1e9
         for i, cid in enumerate(ps.revive_candidates):
@@ -710,11 +854,30 @@ class HeuristicProAgent(Agent):
             if not mask[act]:
                 continue
             c = engine.card(cid)
-            val = c.power / 1000.0 + c.grade * 3.0
+            # Don't call Sentinels or Triggers from Top-5 unless board is completely empty
+            if ps.kind in ("impauldio_top5_call", "headway_top5_call"):
+                if c.is_sentinel or c.trigger != TriggerType.NONE:
+                    continue
+                if c.has_persona_ride and "Impauldio" in c.name:
+                    val = 5.0  # Prefer calling dedicated RGs over calling Impauldio
+                else:
+                    val = c.power / 1000.0 + c.grade * 3.0
+            else:
+                val = c.power / 1000.0 + c.grade * 3.0
             if "cadwalla_drop_10k" in c.skills:
                 val += 15.0
             if "nobia_drop_cc" in c.skills:
                 val += 10.0
+            if "veardol_heady" in c.skills:
+                val += 14.0
+            if "headway_router" in c.skills:
+                val += 12.0 if p.energy >= 3 else 5.0
+            if "nebula_invoke" in c.skills:
+                val += 11.0 if len(p.automod_gauge) >= 4 else 6.0
+            if "vindschtar" in c.skills:
+                val += 13.0 if len(p.automod_gauge) >= 4 else 3.0
+            if "ad_vorefront" in c.skills:
+                val += 8.0
             if "rosarium_restand" in c.skills or "boulder_axe" in c.skills:
                 val += 8.0
             if val > best_val:

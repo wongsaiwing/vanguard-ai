@@ -48,6 +48,7 @@ def evaluate_match(
     deck_pool: Optional[List[str]] = None,
     seed: int = 1000,
     engine: Optional[VanguardEngine] = None,
+    focus_deck_a: Optional[str] = None,
 ) -> MatchStats:
     """Evaluate agent_a vs agent_b using paired seat-swapped games to halve variance."""
     if engine is None:
@@ -60,15 +61,20 @@ def evaluate_match(
     draws = 0
     first_wins = 0
     total_turns = 0
-    deck_wins: Dict[str, int] = {d: 0 for d in decks}
-    deck_games: Dict[str, int] = {d: 0 for d in decks}
+    tracked_decks = list(dict.fromkeys(([focus_deck_a] if focus_deck_a else []) + decks))
+    deck_wins: Dict[str, int] = {d: 0 for d in tracked_decks}
+    deck_games: Dict[str, int] = {d: 0 for d in tracked_decks}
 
     pairs = max(1, num_games // 2)
     actual_games = pairs * 2
 
     for pair_idx in range(pairs):
-        d0 = decks[pair_idx % len(decks)]
-        d1 = decks[(pair_idx // len(decks) + pair_idx) % len(decks)]
+        if focus_deck_a is not None:
+            d0 = focus_deck_a
+            d1 = decks[pair_idx % len(decks)]
+        else:
+            d0 = decks[pair_idx % len(decks)]
+            d1 = decks[(pair_idx // len(decks) + pair_idx) % len(decks)]
         pair_seed = rng.getrandbits(32)
 
         # Game 1: A is seat 0 (goes 1st), B is seat 1 (goes 2nd)

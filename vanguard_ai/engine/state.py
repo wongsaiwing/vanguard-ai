@@ -122,6 +122,16 @@ class PlayerState:
         "went_second",
         "swapped_left",
         "swapped_right",
+        # Brandt Gate / Impauldio mechanics
+        "xceed_order_active",
+        "automod_gauge",
+        "impauldio_act_used",
+        "impauldio_front_buff_active",
+        "brec_zaalt_act_used",
+        "croodelio_guard_used",
+        "regalis_used",
+        "rode_from_ride_deck_this_turn",
+        "rg_drive_performed_this_turn",
     )
 
     def __init__(
@@ -167,6 +177,15 @@ class PlayerState:
         self.went_second: bool = went_second
         self.swapped_left: bool = False
         self.swapped_right: bool = False
+        self.xceed_order_active: bool = False
+        self.automod_gauge: List[int] = []
+        self.impauldio_act_used: bool = False
+        self.impauldio_front_buff_active: bool = False
+        self.brec_zaalt_act_used: bool = False
+        self.croodelio_guard_used: bool = False
+        self.regalis_used: bool = False
+        self.rode_from_ride_deck_this_turn: bool = False
+        self.rg_drive_performed_this_turn: bool = False
 
     @property
     def face_up_damage(self) -> int:
@@ -261,6 +280,15 @@ class PlayerState:
         p.went_second = self.went_second
         p.swapped_left = self.swapped_left
         p.swapped_right = self.swapped_right
+        p.xceed_order_active = self.xceed_order_active
+        p.automod_gauge = self.automod_gauge.copy()
+        p.impauldio_act_used = self.impauldio_act_used
+        p.impauldio_front_buff_active = self.impauldio_front_buff_active
+        p.brec_zaalt_act_used = self.brec_zaalt_act_used
+        p.croodelio_guard_used = self.croodelio_guard_used
+        p.regalis_used = self.regalis_used
+        p.rode_from_ride_deck_this_turn = self.rode_from_ride_deck_this_turn
+        p.rg_drive_performed_this_turn = self.rg_drive_performed_this_turn
         return p
 
 
@@ -288,6 +316,11 @@ class BattleState:
         "pending_rosarium_circles",
         "pending_discard_is_elem",
         "pending_ot_blessfavor_crit",
+        "pending_ot_eldobreath",
+        "vindschtar_drive",
+        "pending_vindschtar_bind",
+        "pending_ad_vorefront_circle",
+        "pending_dekarcop_circle",
     )
 
     def __init__(self) -> None:
@@ -314,6 +347,11 @@ class BattleState:
         self.pending_rosarium_circles: List[int] = []
         self.pending_discard_is_elem: bool = False
         self.pending_ot_blessfavor_crit: bool = False
+        self.pending_ot_eldobreath: bool = False
+        self.vindschtar_drive: int = 0
+        self.pending_vindschtar_bind: bool = False
+        self.pending_ad_vorefront_circle: int = -1
+        self.pending_dekarcop_circle: int = -1
 
     def clone(self) -> BattleState:
         b = BattleState.__new__(BattleState)
@@ -337,6 +375,11 @@ class BattleState:
         b.pending_rosarium_circles = self.pending_rosarium_circles.copy()
         b.pending_discard_is_elem = self.pending_discard_is_elem
         b.pending_ot_blessfavor_crit = self.pending_ot_blessfavor_crit
+        b.pending_ot_eldobreath = self.pending_ot_eldobreath
+        b.vindschtar_drive = self.vindschtar_drive
+        b.pending_vindschtar_bind = self.pending_vindschtar_bind
+        b.pending_ad_vorefront_circle = self.pending_ad_vorefront_circle
+        b.pending_dekarcop_circle = self.pending_dekarcop_circle
         return b
 
 
@@ -352,8 +395,10 @@ class PendingSkill:
         "revive_remaining",
         "revive_max_grade_sum",
         "revive_used_grades",
+        "revive_used_ids",
         "revive_power_bonus",
         "revive_back_row_only",
+        "top_cards",
         "extra_int",
     )
 
@@ -367,8 +412,10 @@ class PendingSkill:
         revive_remaining: int = 0,
         revive_max_grade_sum: int = 99,
         revive_used_grades: Optional[List[int]] = None,
+        revive_used_ids: Optional[List[int]] = None,
         revive_power_bonus: int = 0,
         revive_back_row_only: bool = False,
+        top_cards: Optional[List[int]] = None,
         extra_int: int = 0,
     ) -> None:
         self.kind: str = kind
@@ -379,8 +426,10 @@ class PendingSkill:
         self.revive_remaining: int = revive_remaining
         self.revive_max_grade_sum: int = revive_max_grade_sum
         self.revive_used_grades: List[int] = revive_used_grades if revive_used_grades is not None else []
+        self.revive_used_ids: List[int] = revive_used_ids if revive_used_ids is not None else []
         self.revive_power_bonus: int = revive_power_bonus
         self.revive_back_row_only: bool = revive_back_row_only
+        self.top_cards: List[int] = top_cards if top_cards is not None else []
         self.extra_int: int = extra_int
 
     def clone(self) -> PendingSkill:
@@ -393,8 +442,10 @@ class PendingSkill:
         ps.revive_remaining = self.revive_remaining
         ps.revive_max_grade_sum = self.revive_max_grade_sum
         ps.revive_used_grades = self.revive_used_grades.copy()
+        ps.revive_used_ids = self.revive_used_ids.copy()
         ps.revive_power_bonus = self.revive_power_bonus
         ps.revive_back_row_only = self.revive_back_row_only
+        ps.top_cards = self.top_cards.copy()
         ps.extra_int = self.extra_int
         return ps
 
