@@ -91,27 +91,32 @@ else:
     cells.append(
         nbf.v4.new_code_cell(
             """#@title 2. Install `vanguard-ai` Package
-import importlib.util, os, subprocess, zipfile
+import importlib, importlib.util, os, subprocess, sys, zipfile
 
 REPO_URL = "https://github.com/wongsaiwing/vanguard-ai.git" #@param {type:"string"}
 ZIP_PATH_IN_DRIVE = "/content/drive/MyDrive/vanguard-ai.zip" #@param {type:"string"}
 
+pkg_dir = None
 if importlib.util.find_spec("vanguard_ai") is not None:
     print("`vanguard_ai` is already installed in this environment.")
 elif os.path.exists("pyproject.toml") and os.path.isdir("vanguard_ai"):
-    print("Found vanguard-ai in current directory.")
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", "."])
+    pkg_dir = os.path.abspath(".")
+    print(f"Found vanguard-ai in current directory: {pkg_dir}")
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", pkg_dir])
 elif REPO_URL.strip():
-    if not os.path.exists("vanguard-ai"):
-        subprocess.check_call(["git", "clone", REPO_URL.strip(), "vanguard-ai"])
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", "vanguard-ai"])
+    pkg_dir = os.path.abspath("vanguard-ai")
+    if not os.path.exists(pkg_dir):
+        subprocess.check_call(["git", "clone", REPO_URL.strip(), pkg_dir])
+    else:
+        subprocess.call(["git", "-C", pkg_dir, "pull", "-q"])
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", pkg_dir])
 elif os.path.exists(ZIP_PATH_IN_DRIVE):
     with zipfile.ZipFile(ZIP_PATH_IN_DRIVE, "r") as zf:
         zf.extractall("/content/vanguard-ai-src")
-    # Find directory containing pyproject.toml
     pkg_dir = "/content/vanguard-ai-src"
     if os.path.exists(os.path.join(pkg_dir, "vanguard-ai", "pyproject.toml")):
         pkg_dir = os.path.join(pkg_dir, "vanguard-ai")
+    pkg_dir = os.path.abspath(pkg_dir)
     subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", pkg_dir])
 elif IN_COLAB:
     print("Upload `vanguard-ai.zip` when prompted (or set REPO_URL / ZIP_PATH_IN_DRIVE above)...")
@@ -123,7 +128,13 @@ elif IN_COLAB:
     pkg_dir = "/content/vanguard-ai-src"
     if os.path.exists(os.path.join(pkg_dir, "vanguard-ai", "pyproject.toml")):
         pkg_dir = os.path.join(pkg_dir, "vanguard-ai")
+    pkg_dir = os.path.abspath(pkg_dir)
     subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", pkg_dir])
+
+# Ensure newly editable-installed package is immediately importable in the running Colab kernel
+if pkg_dir is not None and pkg_dir not in sys.path:
+    sys.path.insert(0, pkg_dir)
+importlib.invalidate_caches()
 
 import vanguard_ai
 from vanguard_ai.engine import DEFAULT_DECKS, DECK_NAMES, DEFAULT_REGISTRY, validate_deck
