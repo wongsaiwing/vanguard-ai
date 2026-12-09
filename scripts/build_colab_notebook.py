@@ -397,13 +397,17 @@ pip install -e ".[cfc]"
 ```
 將上方 **Cell 8** 下載的 **`best_model_fast.pt`** 放到 `vanguard-ai` 資料夾內！
 
-### 步驟 2：啟動 Cardfight Connect 與 Impauldio AI 混合側邊視窗
+### 步驟 2：兩種 Windows `Cardfight Connect.exe` 實戰模式
+
+#### 模式 A（您想要的獨立 AI 主機模式！）：AI 在獨立電腦／Windows VM 開房，您從自己的電腦或手機進房線上 1v1！
+1. 在「**AI 專用電腦**」（第二台電腦、筆電、您電腦裡的 VirtualBox / Hyper-V Windows 虛擬機，或 Windows 雲端主機）安裝 `pip install -e ".[cfc-host]"` 並放入 **`best_model_fast.pt`**。
+2. 在 AI 電腦上打開 **`Cardfight Connect.exe`**、選好 54 張 `Impauldio` 卡組並建立線上多人房（例如房號 `FG_AI`）。
+3. 在 AI 電腦雙擊 `vanguard-ai\\scripts\\launch_cfc_ai_pc.bat`（或執行 `vanguard-cfc-host --checkpoint best_model_fast.pt --mcts-sims 8 --budget-ms 120`）。
+4. **您自己在主電腦或 Android 手機開 `Cardfight Connect` 加入房間！** 因為 CFC 是手動模擬器，您在 CFC 聊天室用標準簡寫溝通（攻擊打 `28k` / `38k c2`，防禦打 `ng` / `pg` / `g 30k`，結束回合打 `end`），AI 會自動操作它的 CFC 視窗並在聊天室回報每一手技能與攻擊數值！
+
+#### 模式 B（單機混合側邊面板）：同一台電腦邊玩邊測試／校準
 1. 開啟 **`Cardfight Connect.exe`**（建議視窗化 `1280×720` 或 `1600×900`）。
-2. 直接雙擊 `vanguard-ai\\scripts\\launch_cfc_windows.bat`（或執行以下指令）：
-   ```powershell
-   vanguard-cfc --checkpoint best_model_fast.pt --mcts-sims 8 --mcts-dets 4 --budget-ms 120
-   ```
-3. 第一次使用點擊右側懸浮視窗左下角的 **「📐 6點校準」**（依提示移滑鼠點 6 下：`VC`、`FL`、手牌左／右端、`Deck`、`Guardian Circle`，約 20 秒完成並永久記憶！）。
+2. 直接雙擊 `vanguard-ai\\scripts\\launch_cfc_windows.bat`（首次先點擊 **「📐 6點校準」**，20 秒完成並永久記憶！）。
 
 ### 步驟 3：實戰快捷鍵
 - **🟢 混合自動模式**：自動執行拖曳 Ride／Call、`G` 鍵防禦、`Space` 標記攻擊、`→` 切換階段；遇到複雜手動技能（看牌頂 5 張／從墓地拉卡進 AutoMOD Gauge／手動 `+5k`）會自動暫停並列出步驟清單，完成後按 **「✓ 手動完成繼續」**！

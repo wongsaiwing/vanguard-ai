@@ -170,3 +170,40 @@ def test_cfc_bridge_and_dry_run_controller(tmp_path: Path) -> None:
     r_info = inspect_cfcr_replay(cfcr)
     assert r_info["exists"] is True
     assert r_info["event_count"] == 1
+
+
+def test_cfc_autonomous_dedicated_pc_host() -> None:
+    """Verify dedicated-PC online CFC host bot parses human chat calls and plays autonomous turns & guards."""
+    from vanguard_ai.cfconnect.autonomous_host import CFCAutonomousHostBot, parse_cfc_chat_event
+    from vanguard_ai.engine.constants import CIRCLE_FL
+
+    ev1 = parse_cfc_chat_event("Player1: 38k c2")
+    assert ev1.kind == "opp_attack" and ev1.power == 38000 and ev1.crit == 2 and ev1.target_circle == CIRCLE_VC
+
+    ev2 = parse_cfc_chat_event("Player1: 23k fl")
+    assert ev2.kind == "opp_attack" and ev2.power == 23000 and ev2.target_circle == CIRCLE_FL
+
+    ev3 = parse_cfc_chat_event("Player1: 100m crit 2")
+    assert ev3.kind == "opp_attack" and ev3.power == 100_000_000 and ev3.crit == 2
+
+    assert parse_cfc_chat_event("Player1: ng").kind == "opp_no_guard"
+    assert parse_cfc_chat_event("Player1: pg").kind == "opp_pg"
+    assert parse_cfc_chat_event("Player1: guard 35k").shield == 35000
+    assert parse_cfc_chat_event("Player1: end").kind == "opp_end_turn"
+    assert parse_cfc_chat_event("[Impauldio-AI] Attack VC: 28,000").kind == "unknown"  # Ignores self!
+
+    agent, _ = load_fast_cfc_agent(checkpoint=None)
+    bridge = CFCBridge(agent=agent, deck_name="impauldio")
+    host = CFCAutonomousHostBot(bridge=bridge, layout=CFCBoardLayout(), dry_run=True)
+
+    # Human ends turn -> AI takes turn autonomously and announces in chat!
+    host.handle_chat_event(parse_cfc_chat_event("Human: end"))
+    assert len(host.chat_outbox) >= 1
+    if host.waiting_for_opp_guard:
+        host.handle_chat_event(parse_cfc_chat_event("Human: ng"))
+
+    # Human attacks for 28k Crit 2 -> AI responds with optimal guard or No Guard + X-ceed!
+    prev_msgs = len(host.chat_outbox)
+    host.handle_chat_event(parse_cfc_chat_event("Human: 28k c2"))
+    assert len(host.chat_outbox) > prev_msgs
+

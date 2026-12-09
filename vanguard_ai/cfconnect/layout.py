@@ -66,6 +66,10 @@ def _default_normalized_zones() -> Dict[str, Tuple[float, float]]:
         # Hand fan anchors (leftmost & rightmost playable card centers along bottom strip)
         "HAND_LEFT": (0.240, 0.945),
         "HAND_RIGHT": (0.760, 0.945),
+        # Multiplayer chat panel anchors (used by autonomous AI-PC host mode to read & announce plays!)
+        "CHAT_INPUT": (0.100, 0.960),
+        "CHAT_LOG_TL": (0.010, 0.320),
+        "CHAT_LOG_BR": (0.210, 0.920),
     }
 
 

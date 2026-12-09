@@ -28,6 +28,12 @@ cfc = [
     "pyautogui>=0.9.54",
     "pillow>=10.0",
 ]
+cfc-host = [
+    "mss>=9.0",
+    "pyautogui>=0.9.54",
+    "pillow>=10.0",
+    "pytesseract>=0.3.10",
+]
 
 [project.scripts]
 vanguard-train = "vanguard_ai.cli.train:main"
@@ -36,6 +42,7 @@ vanguard-play = "vanguard_ai.cli.play:main"
 vanguard-fanguard = "vanguard_ai.fanguard.playwright_bot:main"
 vanguard-fanguard-server = "vanguard_ai.fanguard.server:main"
 vanguard-cfc = "vanguard_ai.cfconnect.app:main"
+vanguard-cfc-host = "vanguard_ai.cfconnect.autonomous_host:main"
 vanguard-export-fast = "vanguard_ai.models.fast_export:main"
 
 [tool.setuptools.packages.find]
