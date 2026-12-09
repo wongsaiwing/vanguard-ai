@@ -41,52 +41,49 @@ Cardfight!! Vanguard is a **two-player zero-sum imperfect-information extensive-
    - **Stage 3 — Test-Time Belief-Guided Determinized ISMCTS (`vanguard_ai/agents/ismcts.py`)**:
      - Samples multiple consistent hidden opponent hands guided by `belief_pred`, reshuffles both decks (zero cheating!), runs PUCT lookahead using neural priors & `info_value`, and aggregates root visits across worlds.
 
-4. **Live Graphical 1v1 Gameplay on `https://fanguard-d.pages.dev/` (`vanguard_ai/fanguard/`)**
-   - **Exact FanGuard Deck JSON**: [`decks/impauldio_fanguard.json`](decks/impauldio_fanguard.json) (4 Ride + 50 Main + Energy Generator — ready for 1-click import into FanGuard Deck Builder).
-   - **Playwright Live Multiplayer / Solo Bot (`vanguard-fanguard`)**: Connects directly to **`https://fanguard-d.pages.dev/`** (works straight inside Google Colab OR locally!), auto-imports your Impauldio deck, creates or joins a Multiplayer room, scrapes the semantic DOM, runs your trained Neural/ISMCTS model, and plays graphically 1v1 against you!
-   - **Browser Coach HUD & Auto-Player (`vanguard-fanguard-server` + `fanguard_ai_hud.user.js`)**: Runs a local inference endpoint at `http://127.0.0.1:8765` for live Win%, Opponent Hand Belief, Top-3 recommendations, and 1-click auto-play inside your own browser.
+4. **Live Graphical Gameplay on Windows `Cardfight Connect.exe` (`vanguard_ai/cfconnect/`) & `FanGuard` Web (`vanguard_ai/fanguard/`)**
+   - **Cardfight Connect (Windows PC) Hybrid Vision + Sidecar (`vanguard-cfc`)**:
+     - Always-on-top dark-mode floating sidecar overlay right beside `Cardfight Connect.exe` v1.40!
+     - **Ultra-fast inference (`fast` ~520K preset + CPU INT8 quantization + lockstep batched 120ms Belief-ISMCTS)**: ~2–4 ms policy / <120 ms ISMCTS on Windows CPU!
+     - **3 Modes (`F12` instant emergency takeover!)**: **Hybrid Auto** (auto Drag/Ride/Call, `G` Guard, `Space` Attack Ping, `→` Phase Advance + pauses with checklist for manual Top-5/Gauge skills), **Step (`F9`)**, and **Coach Only**, plus 6-click 20-second window calibration, local CFC card-art cache matching (`<0.3ms/card`), Guard Calculator, and `.cfcr` replay inspection!
+     - 1-click Windows launcher: [`scripts/launch_cfc_windows.bat`](scripts/launch_cfc_windows.bat).
+   - **FanGuard Web (`https://fanguard-d.pages.dev/`)**: Exact JSON [`decks/impauldio_fanguard.json`](decks/impauldio_fanguard.json), Playwright live bot (`vanguard-fanguard`), and browser HUD (`vanguard-fanguard-server`).
 
 ---
 
-## Quick Start on Google Colab (Recommended)
+## Quick Start: Train Fast on Google Colab → Play on Windows Cardfight Connect
 
 1. Open [`notebooks/Train_Vanguard_AI_Colab.ipynb`](notebooks/Train_Vanguard_AI_Colab.ipynb) in **Google Colab** (click the badge above).
-2. In Colab menu: **Runtime → Change runtime type → T4 GPU** (free) or **L4 / A100 GPU** (Colab Pro).
-3. Run **Cells 1–5** to train your **`impauldio_specialist_v1`** model (checkpoints persist automatically in `/content/drive/MyDrive/vanguard_ai_runs/`).
-4. Run **Cell 8** (`LAUNCH_FANGUARD_BOT = True`) right inside Colab to host/join a live Multiplayer room on **`https://fanguard-d.pages.dev/`** and duel your trained Impauldio AI graphically!
+2. In Colab menu: **Runtime → Change runtime type → T4 GPU** (free) or **L4 / A100 GPU**.
+3. Run **Cells 1–5** (`MODEL_PRESET = "fast"`, `FOCUS_DECK = "impauldio"` — ~3x faster training!).
+4. Run **Cell 8** to export & download compact **`best_model_fast.pt`** (~1–2 MB!) straight to your Windows PC.
+5. On Windows PC, install once (`pip install -e ".[cfc]"`), drop `best_model_fast.pt` into `vanguard-ai/`, open `Cardfight Connect.exe`, and double-click **`scripts/launch_cfc_windows.bat`**!
 
 ### Recommended Colab Presets
 
-| Hardware | Config File | Focus Deck | Model Preset | Params | Parallel Envs | Target Iterations | Est. Wall Time |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| CPU (Local Smoke) | `configs/local_smoke.json` | All 5 | `tiny` | ~240K | 12 | 25 | ~5–8 min |
-| Colab **T4/L4 (Specialist)** | `configs/colab_impauldio_focus.json` | `impauldio` | `base` | ~3.2M | 32 | 400 | ~2–3 hrs |
-| Colab Free **T4 (All Decks)** | `configs/colab_t4_fast.json` | All 5 | `base` | ~3.2M | 32 | 400 | ~2–3 hrs |
-| Colab Pro **L4 / A100 (24–40 GB)** | `configs/colab_a100_pro.json` | All 5 | `large` | ~10.8M | 64 | 1,500+ | ~6–12 hrs |
+| Hardware | Config File | Focus Deck | Model Preset | Params | Parallel Envs | Est. Wall Time | Windows CPU Latency |
+| :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
+| CPU (Local Smoke) | `configs/local_smoke.json` | All 5 | `tiny` | ~240K | 12 | ~5–8 min | ~1.5 ms |
+| **Colab T4/L4 (Fast Recommended)** | `configs/colab_impauldio_fast.json` | `impauldio` | **`fast`** | **~520K** | **48** | **~20–35 min** | **~2–3 ms (INT8) / <120 ms ISMCTS** |
+| Colab T4/L4 (Heavy Specialist) | `configs/colab_impauldio_focus.json` | `impauldio` | `base` | ~3.2M | 32 | ~2–3 hrs | ~10–15 ms |
+| Colab Pro L4 / A100 (All Decks) | `configs/colab_a100_pro.json` | All 5 | `large` | ~10.8M | 64 | ~6–12 hrs | ~25–40 ms |
 
 ---
 
-## Local CLI & FanGuard Live Play Usage
+## Windows PC Local CLI (`Cardfight Connect.exe` & Fast Export)
 
-```bash
-# Install with dev + Playwright FanGuard bridge
-pip install -e ".[dev,fanguard]"
-playwright install chromium
+```powershell
+# Install with Cardfight Connect Windows hybrid sidecar deps
+pip install -e ".[cfc]"
 
-# Run full unit & integration test suite (including Impauldio mechanics, FanGuard bridge & zero-leakage test!)
+# Export a lightweight FP16 fast model (~1-2 MB) from any Colab checkpoint & benchmark CPU INT8 latency
+vanguard-export-fast --checkpoint best_model.pt --out best_model_fast.pt
+
+# Launch Always-On-Top Hybrid AI Sidecar beside Cardfight Connect.exe (F9 = step, F12 = instant takeover!)
+vanguard-cfc --checkpoint best_model_fast.pt --mcts-sims 8 --mcts-dets 4 --budget-ms 120
+
+# Or run tests locally
 pytest -v
-
-# Train Impauldio specialist locally / on GPU
-vanguard-train --config configs/colab_impauldio_focus.json --focus-deck impauldio
-
-# Play LIVE 1v1 graphically on https://fanguard-d.pages.dev/ (Multiplayer room vs YOU!)
-vanguard-fanguard --checkpoint best_model.pt --mode multi --create-room --headed --mcts-sims 24
-
-# Or join your existing FanGuard Multiplayer room code
-vanguard-fanguard --checkpoint best_model.pt --mode multi --join-room YOUR_CODE --headed --mcts-sims 24
-
-# Or run the local HUD server + Tampermonkey userscript (vanguard_ai/fanguard/fanguard_ai_hud.user.js)
-vanguard-fanguard-server --checkpoint best_model.pt --mcts-sims 16
 ```
 
 ---

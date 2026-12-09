@@ -23,6 +23,11 @@ dev = [
 fanguard = [
     "playwright>=1.45",
 ]
+cfc = [
+    "mss>=9.0",
+    "pyautogui>=0.9.54",
+    "pillow>=10.0",
+]
 
 [project.scripts]
 vanguard-train = "vanguard_ai.cli.train:main"
@@ -30,6 +35,8 @@ vanguard-eval = "vanguard_ai.cli.evaluate:main"
 vanguard-play = "vanguard_ai.cli.play:main"
 vanguard-fanguard = "vanguard_ai.fanguard.playwright_bot:main"
 vanguard-fanguard-server = "vanguard_ai.fanguard.server:main"
+vanguard-cfc = "vanguard_ai.cfconnect.app:main"
+vanguard-export-fast = "vanguard_ai.models.fast_export:main"
 
 [tool.setuptools.packages.find]
 include = ["vanguard_ai*"]

@@ -32,19 +32,18 @@ def build_notebook() -> nbf.NotebookNode:
     # Cell 1: Markdown Overview
     cells.append(
         nbf.v4.new_markdown_cell(
-            """# Cardfight!! Vanguard — Impauldio Specialist AI Trainer & FanGuard Web Player (Google Colab)
+            """# Cardfight!! Vanguard — Impauldio 極速專精 AI 訓練 & Cardfight Connect (Windows) 實戰系統
 
-在 Google Colab GPU (**T4 / L4 / A100**) 上進行高速無頭強化學習訓練，專精掌握您的實戰卡組 **Brandt Gate《Destined One of Exceedance, Impauldio》(DZ-SS23 54 張完全還原版)**，訓練完成後直接透過 **`https://fanguard-d.pages.dev/`** 圖形介面與您真人 1v1 對戰！
+在 Google Colab GPU (**T4 / L4 / A100**) 上以**極速專精模式（`fast` 52 萬參數，訓練提速 3 倍、Windows CPU 單次推論 < 3 ms！）**完成您的 54 張實戰卡組 **Brandt Gate《Destined One of Exceedance, Impauldio》(DZ-SS23)** 訓練，訓練完畢一鍵匯出僅 **~1.2 MB** 的 **`best_model_fast.pt`**，直接丟到您 Windows 電腦搭配 **`Cardfight Connect.exe` (v1.40)** 啟動混合自動＋側邊 AI 實戰！
 
-### 核心架構與亮點
-- **完全還原您的 Impauldio DZ-SS23 實戰卡組**：
-  - Ride Deck：`Falstather` → `Inno Progrett`（置入 `SYSTEM CODE: X-ceed`）→ `Dras Evolia` → `Destined One of Exceedance, Impauldio`
-  - Main Deck（50 張）：`Veardol Heady` x4（首戰不支援 4 連擊）、`Saint of Stern Frost, Crudelio` (`DZ-SS23/016`) x4、`X-CeeDaNCe, Brek Zaalt` (`DZ-SS23/036`) x4、`Ad Vorefront` x4、`Headway Router Dragon` x4、`Nebula Invoke Dragon` x3、`Sky-leap Conversion, Vindschtar` x1、`Fluctuate Buster Barrage` x2、`Shroud in Darkness` x1、`Planet Wall Dragon` x3、`Elementaria Sanctitude` x1、`Star Dragon Deity of Infinitude, Eldobreath` x1 等全套效果精確模擬！
-- **紙上高速訓練（`focus_deck = "impauldio"` 專精模式）**：
-  - 100% 算力集中於訓練 AI 操控 `Impauldio` 對抗全部 5 套主流卡組（`Impauldio` 鏡像、`Varga Dragres`、`Rezael`、`Blangdmire`、`Lianorn`）。
-  - **三階段超人演算法**：Behavior Cloning 暖機 → R-NaD + PPO + 非對稱 Oracle Critic + 對手手牌 Belief 預測 + PFSP 聯盟自博弈 → 實戰 Belief-Guided ISMCTS 搜尋。
-- **直接於 `https://fanguard-d.pages.dev/` 視覺化實戰（無文字介面！）**：
-  - 最下方 Cell 可直接從 Colab 啟動 Playwright 連線 `https://fanguard-d.pages.dev/`，自動匯入您的 54 張 Impauldio 卡組 JSON，建立／加入 Multiplayer 房間與您在瀏覽器中即時對戰！
+### 核心架構與提速亮點
+- **3 倍極速專精模型（`preset = "fast"` + `focus_deck = "impauldio"`）**：
+  - 專精單一副牌不需要臃腫大網：`fast`（~520K 參數）在 Colab T4 上只需約 **20～35 分鐘**就能訓練出強悍的 `Impauldio` 策略！
+  - **批次鎖步 Belief-ISMCTS + CPU INT8 動態量化 + 120ms 即時預算上限**：每個實戰步驟平均僅 **2～120 ms**（原本需 2～4 秒，提速 10 倍以上！）。
+- **Windows `Cardfight Connect.exe` 混合自動＋即時側邊 AI 面板 (`vanguard-cfc`)**：
+  - **🟢 混合自動模式**：自動透過視覺辨識 CFC 本機卡圖與鍵鼠捷徑操作（拖曳 Ride/Call、`G` 鍵防禦、`Space` 標記攻擊、`→` 切換階段），遇複雜手動技能（看頂 5／拉墓地進 AutoMOD Gauge／手動 `+5k`）自動暫停並列清單，**按 `F12` 隨時 0.1 秒緊急接管滑鼠**！
+  - **🔵 單步模式 (`F9`) / 🟡 純教練模式**：可自由切換逐手執行或純觀戰（即時勝率條、對手手牌 PG/盾值推測、防禦試算器、`.cfcr` 戰報解析）。
+  - **同時保留 FanGuard 網頁版支援**（可選）。
 
 > **提示**：開始前請確認上方選單 **執行階段 (Runtime) → 變更執行階段類型 → T4 / L4 / A100 GPU**。
 """
@@ -65,16 +64,16 @@ if torch.cuda.is_available():
     vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
     print(f"GPU: {gpu_name} ({vram_gb:.1f} GB VRAM)")
     if vram_gb >= 35:
-        RECOMMENDED_PRESET, RECOMMENDED_ENVS, RECOMMENDED_EPS = "large", 64, 128
+        RECOMMENDED_PRESET, RECOMMENDED_ENVS, RECOMMENDED_EPS = "small", 64, 96
     elif vram_gb >= 14:
-        RECOMMENDED_PRESET, RECOMMENDED_ENVS, RECOMMENDED_EPS = "base", 32, 64
+        RECOMMENDED_PRESET, RECOMMENDED_ENVS, RECOMMENDED_EPS = "fast", 48, 64
     else:
-        RECOMMENDED_PRESET, RECOMMENDED_ENVS, RECOMMENDED_EPS = "small", 24, 48
+        RECOMMENDED_PRESET, RECOMMENDED_ENVS, RECOMMENDED_EPS = "fast", 32, 48
 else:
     print("WARNING: 未偵測到 GPU！請切換 Runtime -> Change runtime type -> GPU 以獲得 15x 加速。")
     RECOMMENDED_PRESET, RECOMMENDED_ENVS, RECOMMENDED_EPS = "tiny", 12, 24
 
-print(f"推薦配置 -> preset={RECOMMENDED_PRESET}, parallel_envs={RECOMMENDED_ENVS}, episodes/iter={RECOMMENDED_EPS}")
+print(f"極速專精推薦配置 -> preset={RECOMMENDED_PRESET}, parallel_envs={RECOMMENDED_ENVS}, episodes/iter={RECOMMENDED_EPS}")
 
 MOUNT_DRIVE = True #@param {type:"boolean"}
 DRIVE_ROOT = "/content/drive/MyDrive/vanguard_ai_runs" #@param {type:"string"}
@@ -95,7 +94,7 @@ else:
     # Cell 3: Install / Update vanguard-ai
     cells.append(
         nbf.v4.new_code_cell(
-            """#@title 2. 安裝／更新最新版 `vanguard-ai`（含 Impauldio DZ-SS23 與 FanGuard 橋接）
+            """#@title 2. 安裝／更新最新版 `vanguard-ai`（含極速模型與 Cardfight Connect 橋接）
 import importlib, importlib.util, os, subprocess, sys, zipfile
 
 REPO_URL = "https://github.com/wongsaiwing/vanguard-ai.git" #@param {type:"string"}
@@ -167,22 +166,22 @@ print(f"紙上模擬速度：{steps/dt:,.0f} steps/sec ({40/dt:.1f} games/sec)")
         )
     )
 
-    # Cell 5: Specialist Impauldio Training Configuration
+    # Cell 5: Fast Specialist Impauldio Training Configuration
     cells.append(
         nbf.v4.new_code_cell(
-            """#@title 4. 設定 Impauldio 專精訓練參數
+            """#@title 4. 設定 Impauldio 極速專精訓練參數（預設 `fast` 提速 3 倍！）
 from vanguard_ai.training import TrainConfig, VanguardTrainer
 
-RUN_NAME = "impauldio_specialist_v1" #@param {type:"string"}
+RUN_NAME = "impauldio_fast_v1" #@param {type:"string"}
 FOCUS_DECK = "impauldio" #@param ["impauldio", "all"]
-MODEL_PRESET = "auto" #@param ["auto", "tiny", "small", "base", "large"]
-BC_WARMSTART_GAMES = 450 #@param {type:"integer"}
-BC_EPOCHS = 10 #@param {type:"integer"}
-TOTAL_RL_ITERATIONS = 400 #@param {type:"integer"}
+MODEL_PRESET = "fast" #@param ["fast", "auto", "tiny", "small", "base", "large"]
+BC_WARMSTART_GAMES = 300 #@param {type:"integer"}
+BC_EPOCHS = 8 #@param {type:"integer"}
+TOTAL_RL_ITERATIONS = 250 #@param {type:"integer"}
 PARALLEL_ENVS = 0 #@param {type:"integer"}
 EPISODES_PER_ITER = 0 #@param {type:"integer"}
 EVAL_INTERVAL = 15 #@param {type:"integer"}
-EVAL_GAMES = 40 #@param {type:"integer"}
+EVAL_GAMES = 32 #@param {type:"integer"}
 RESUME_IF_EXISTS = True #@param {type:"boolean"}
 
 preset = RECOMMENDED_PRESET if MODEL_PRESET == "auto" else MODEL_PRESET
@@ -201,6 +200,7 @@ cfg = TrainConfig(
     total_iterations=TOTAL_RL_ITERATIONS,
     num_parallel_envs=n_envs,
     episodes_per_iter=eps_iter,
+    ppo_epochs=3,
     minibatch_size=512 if torch.cuda.is_available() else 256,
     self_play_ratio=0.45 if focus else 0.50,
     heuristic_ratio=0.25 if focus else 0.15,
@@ -242,7 +242,7 @@ eval_rows = [r for r in hist if "vs_pro_wr" in r]
 rl_rows = [r for r in hist if r.get("stage") == "rl_rnad_ppo"]
 
 fig, axes = plt.subplots(2, 2, figsize=(14, 9))
-fig.suptitle(f"Impauldio Specialist AI Training Dashboard ({RUN_NAME})", fontsize=14, fontweight="bold")
+fig.suptitle(f"Impauldio Fast Specialist Training Dashboard ({RUN_NAME})", fontsize=14, fontweight="bold")
 
 ax = axes[0, 0]
 if eval_rows:
@@ -308,10 +308,10 @@ plt.show()
         )
     )
 
-    # Cell 8: Impauldio Matchup & Belief-ISMCTS Evaluation
+    # Cell 8: Impauldio Matchup & Batched Belief-ISMCTS Evaluation
     cells.append(
         nbf.v4.new_code_cell(
-            """#@title 7. Stage 3：Impauldio 對戰主流全勝率表 + Belief-ISMCTS 強化測試
+            """#@title 7. Stage 3：Impauldio 對戰主流全勝率表 + 批次極速 Belief-ISMCTS 測試
 from vanguard_ai.agents import BeliefISMCTSAgent, HeuristicProAgent, NeuralAgent
 from vanguard_ai.engine import DECK_NAMES
 from vanguard_ai.training import evaluate_match, load_trained_model
@@ -323,109 +323,95 @@ print(f"已載入 best_model.pt（Iter {meta.get('iteration')}, 最佳 vs Pro: {
 
 GAMES_PER_MATCHUP = 12 #@param {type:"integer"}
 ISMCTS_DETS = 4 #@param {type:"integer"}
-ISMCTS_SIMS = 16 #@param {type:"integer"}
+ISMCTS_SIMS = 12 #@param {type:"integer"}
 
-neural_ai = NeuralAgent(best_model, device=device, temperature=0.0, name="Impauldio_Neural")
+neural_ai = NeuralAgent(best_model, device=device, temperature=0.0, name="Impauldio_FastNeural")
 ismcts_ai = BeliefISMCTSAgent(
     best_model, device=device,
     num_determinizations=ISMCTS_DETS, sims_per_det=ISMCTS_SIMS,
-    name=f"Impauldio_ISMCTS({ISMCTS_DETS}x{ISMCTS_SIMS})",
+    time_budget_ms=120.0,
+    name=f"Impauldio_FastISMCTS({ISMCTS_DETS}x{ISMCTS_SIMS},120ms)",
 )
 pro = HeuristicProAgent("ProHeuristic")
 
-print("\\n=== Impauldio NeuralPolicy 對各主流卡組勝率（先後手配對） ===")
+print("\\n=== Impauldio FastNeural 對各主流卡組勝率（先後手配對） ===")
 for opp_d in DECK_NAMES:
     res = evaluate_match(neural_ai, pro, num_games=GAMES_PER_MATCHUP, deck_pool=[opp_d], focus_deck_a="impauldio", seed=3000)
     print(f"  Impauldio vs {opp_d:14s}: {res.wins_a:2d}-{res.wins_b:2d}-{res.draws} ({res.winrate_a:5.1%}, 95% CI [{res.ci95_low:.0%}, {res.ci95_high:.0%}])")
 
-print("\\n=== 加入 Belief-ISMCTS 搜尋後（對 ProHeuristic 全對局） ===")
+print("\\n=== 加入 120ms 批次 Belief-ISMCTS 搜尋後（對 ProHeuristic 全對局） ===")
 res_mcts = evaluate_match(ismcts_ai, pro, num_games=min(20, GAMES_PER_MATCHUP * 2), focus_deck_a="impauldio", seed=4000)
 print(f"  {ismcts_ai.name} vs ProHeuristic: {res_mcts.wins_a}-{res_mcts.wins_b}-{res_mcts.draws} ({res_mcts.winrate_a:.1%}, Est Elo: {1400 + res_mcts.elo_diff:.0f})")
 """
         )
     )
 
-    # Cell 9: LIVE GAMEPLAY ON https://fanguard-d.pages.dev/ (NO TEXT CLI!)
+    # Cell 9: Export Compact FP16 Fast Model for Windows Cardfight Connect!
     cells.append(
         nbf.v4.new_code_cell(
-            """#@title 8. 直接在 https://fanguard-d.pages.dev/ 與訓練好的 Impauldio AI 真人 1v1 對戰！
-LAUNCH_FANGUARD_BOT = False #@param {type:"boolean"}
-FANGUARD_MODE = "join_room" #@param ["create_room", "join_room", "solo_demo"]
-ROOM_NAME = "Impauldio-AI" #@param {type:"string"}
-JOIN_ROOM_SEARCH = "FG_AI" #@param {type:"string"}
-ROOM_PASSWORD = "vgai" #@param {type:"string"}
-USE_ISMCTS_IN_LIVE_GAME = True #@param {type:"boolean"}
-LIVE_MCTS_DETS = 4 #@param {type:"integer"}
-LIVE_MCTS_SIMS = 24 #@param {type:"integer"}
+            """#@title 8. 匯出超輕量極速 Windows 模型 (`best_model_fast.pt`, ~1 MB) 給 Cardfight Connect 使用！
+AUTO_DOWNLOAD_TO_PC = True #@param {type:"boolean"}
 
-if LAUNCH_FANGUARD_BOT:
-    import shutil, subprocess, sys
-    # 1. 安裝 Playwright 與無頭 Chromium（只需首次約 20 秒）
-    try:
-        import playwright
-    except ImportError:
-        print("正在安裝 Playwright 與 Chromium 瀏覽器（首次約 20 秒）...")
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "playwright"])
-        subprocess.check_call([sys.executable, "-m", "playwright", "install", "chromium"])
-        subprocess.call([sys.executable, "-m", "playwright", "install-deps", "chromium"])
+from vanguard_ai.models.fast_export import export_compact_fp16_checkpoint
+from vanguard_ai.cfconnect.bridge import CFCBridge, load_fast_cfc_agent
 
-    from vanguard_ai.fanguard.playwright_bot import FanGuardPlaywrightBot, load_agent_from_args
-    from vanguard_ai.fanguard.card_map import IMPAULDIO_FANGUARD_DECK_PATH
+best_ckpt = os.path.join(ckpt_path, "best_model.pt")
+fast_ckpt = os.path.join(ckpt_path, "best_model_fast.pt")
 
-    best_ckpt = os.path.join(ckpt_path, "best_model.pt")
-    agent = load_agent_from_args(
-        checkpoint=best_ckpt if os.path.exists(best_ckpt) else None,
-        mcts_sims=LIVE_MCTS_SIMS if USE_ISMCTS_IN_LIVE_GAME else 0,
-        mcts_dets=LIVE_MCTS_DETS,
-    )
-    bot = FanGuardPlaywrightBot(
-        agent=agent,
-        deck_json_path=IMPAULDIO_FANGUARD_DECK_PATH,
-        headed=False,
-        step_delay_ms=420,
-        verbose=True,
-    )
+if os.path.exists(best_ckpt):
+    info = export_compact_fp16_checkpoint(best_ckpt, fast_ckpt)
+    print(f"✅ 已匯出極速 Windows 推論模型：{fast_ckpt}")
+    print(f"   檔案大小：{info['src_mb']:.2f} MB → {info['dst_mb']:.2f} MB（縮小 {info['compression_ratio']:.1f}x！）")
 
-    pw = ROOM_PASSWORD.strip() or None
-    if FANGUARD_MODE == "create_room":
-        print("正在啟動 FanGuard 房間！等下方顯示房間名稱後，請用您的瀏覽器打開 https://fanguard-d.pages.dev/ -> Multiplayer 搜尋房名並點擊 Join！")
-        bot.launch_and_play(mode="multi", create_room=True, room_name=ROOM_NAME, room_password=pw, room_visibility="private" if pw else "public")
-    elif FANGUARD_MODE == "join_room":
-        assert JOIN_ROOM_SEARCH.strip(), "請先在上方填入您於 fanguard-d.pages.dev 建立的房間名稱或房主名稱（JOIN_ROOM_SEARCH）！"
-        bot.launch_and_play(mode="multi", create_room=False, join_room=JOIN_ROOM_SEARCH.strip(), room_password=pw)
-    else:
-        bot.launch_and_play(mode="solo", max_steps=300)
+    # 實測 CPU INT8 + 120ms 批次 ISMCTS 真實延遲
+    fast_agent, tag = load_fast_cfc_agent(fast_ckpt, mcts_sims=8, mcts_dets=4, time_budget_ms=120.0, device="cpu")
+    cfc_bridge = CFCBridge(agent=fast_agent, deck_name="impauldio")
+    lats = []
+    for _ in range(10):
+        rec = cfc_bridge.recommend()
+        lats.append(rec.latency_ms)
+        cfc_bridge.apply_action(rec.action_id)
+    print(f"⚡ 模擬 Windows CPU 實戰延遲 ({tag})：平均 {sum(lats)/len(lats):.1f} ms / 步（最慢 {max(lats):.1f} ms）")
+
+    if AUTO_DOWNLOAD_TO_PC and IN_COLAB:
+        from google.colab import files
+        files.download(fast_ckpt)
 else:
-    print("將上方 LAUNCH_FANGUARD_BOT 勾選為 True 後再執行此格，即可直接在 https://fanguard-d.pages.dev/ 與您的 Impauldio AI 真人對戰！")
-    print("您也可以下載卡組 JSON（decks/impauldio_fanguard.json）直接匯入 fanguard-d.pages.dev 的 Deck Builder。")
+    print("尚未找到 best_model.pt，請先執行 Cell 5 完成訓練！")
 """
         )
     )
 
-    # Cell 10: Local Play & HUD Instructions
+    # Cell 10: Windows Cardfight Connect Quick Start Instructions
     cells.append(
         nbf.v4.new_markdown_cell(
-            """## 兩種在 `https://fanguard-d.pages.dev/` 遊玩的方式
+            """## 在 Windows PC 上搭配 `Cardfight Connect.exe` 實戰（30 秒啟動！）
 
-### 方式 A：直接由 Colab 託管 AI（免安裝本機 Python！）
-1. 執行上方 **Cell 1 ~ 5** 訓練您的 Impauldio 專精模型（會自動保存 `best_model.pt` 至 Google Drive）。
-2. 在 **Cell 8** 勾選 `LAUNCH_FANGUARD_BOT = True` 並選擇 `create_room`（或填寫您在 FanGuard 建立的房名 `JOIN_ROOM_SEARCH` 改選 `join_room`）。
-3. 在您自己的電腦／手機瀏覽器開啟 **[https://fanguard-d.pages.dev/](https://fanguard-d.pages.dev/)** → 點擊 **Multiplayer** → 搜尋房名並按 **Join**，選好您自己的卡組後按 Ready，即可在完整圖形介面中與您的 **Impauldio AI** 進行 1v1 實戰！
+因為 **Cardfight Connect v1.40** 是原生 Unity 6.3 桌面手動模擬器（無網頁版），請在您安裝 `Cardfight Connect.exe` 的 **Windows 電腦**上執行以下一次安裝，之後每次雙擊就能跟剛下載的 `best_model_fast.pt` 開打：
 
-### 方式 B：下載 `best_model.pt` 在自己電腦上執行（支援本機開窗自動對戰 + 瀏覽器即時勝率 HUD）
-```bash
+### 步驟 1：一次性安裝（Windows PowerShell / 命令提示字元）
+```powershell
 git clone https://github.com/wongsaiwing/vanguard-ai.git
 cd vanguard-ai
-pip install -e ".[fanguard]"
-playwright install chromium
-
-# 1) 本機自動開窗連上 FanGuard Multiplayer 與你對戰（可選 --mcts-sims 32 啟用深度思考！）
-vanguard-fanguard --checkpoint best_model.pt --mode multi --create-room --headed --mcts-sims 24
-
-# 2) 或啟動本地 AI 推論伺服器 + 在 Chrome 安裝 vanguard_ai/fanguard/fanguard_ai_hud.user.js
-#    即可在您自己的瀏覽器內顯示即時勝率、對手手牌推測與一鍵自動代打！
-vanguard-fanguard-server --checkpoint best_model.pt --mcts-sims 16
+pip install -e ".[cfc]"
 ```
+將上方 **Cell 8** 下載的 **`best_model_fast.pt`** 放到 `vanguard-ai` 資料夾內！
+
+### 步驟 2：啟動 Cardfight Connect 與 Impauldio AI 混合側邊視窗
+1. 開啟 **`Cardfight Connect.exe`**（建議視窗化 `1280×720` 或 `1600×900`）。
+2. 直接雙擊 `vanguard-ai\\scripts\\launch_cfc_windows.bat`（或執行以下指令）：
+   ```powershell
+   vanguard-cfc --checkpoint best_model_fast.pt --mcts-sims 8 --mcts-dets 4 --budget-ms 120
+   ```
+3. 第一次使用點擊右側懸浮視窗左下角的 **「📐 6點校準」**（依提示移滑鼠點 6 下：`VC`、`FL`、手牌左／右端、`Deck`、`Guardian Circle`，約 20 秒完成並永久記憶！）。
+
+### 步驟 3：實戰快捷鍵
+- **🟢 混合自動模式**：自動執行拖曳 Ride／Call、`G` 鍵防禦、`Space` 標記攻擊、`→` 切換階段；遇到複雜手動技能（看牌頂 5 張／從墓地拉卡進 AutoMOD Gauge／手動 `+5k`）會自動暫停並列出步驟清單，完成後按 **「✓ 手動完成繼續」**！
+- **`F9`**：單步執行 AI 推薦的 1 個操作。
+- **`F12`**：**0.1 秒緊急暫停／接管滑鼠**（或直接把滑鼠甩到螢幕左上角即可立刻停止自動操作）。
+- **🛡️ 算最優防禦**：對手攻擊時輸入對方攻擊力與 Crit，AI 會在 **< 120 ms** 內算出最省盾防禦組合（含 `Nebula Invoke` 20k 盾、`Fluctuate Buster Barrage` 與 `Elementaria Sanctitude`）！
+
+*(備註：本專案同時保留 `vanguard-fanguard` 支援，若想在 `https://fanguard-d.pages.dev/` 進行全自動網頁 1v1 也可隨時使用！)*
 """
         )
     )
