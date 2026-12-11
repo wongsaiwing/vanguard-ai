@@ -74,7 +74,7 @@ def export_compact_fp16_checkpoint(
     src = Path(src_checkpoint)
     dst = Path(dst_path)
     ckpt = torch.load(src, map_location="cpu", weights_only=False)
-    state_dict = ckpt["model_state_dict"]
+    state_dict = ckpt.get("model_state_dict") or ckpt["model_state"]
     fp16_sd = {
         k: (v.half() if torch.is_floating_point(v) else v)
         for k, v in state_dict.items()
@@ -115,7 +115,7 @@ def load_fast_inference_model(
     ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     mcfg = ModelConfig.from_dict(ckpt["model_config"])
     model = VanguardTransformerNet(mcfg)
-    raw_sd = ckpt["model_state_dict"]
+    raw_sd = ckpt.get("model_state_dict") or ckpt["model_state"]
     # Cast FP16 compact weights cleanly back to FP32 before device/INT8 placement
     fp32_sd = {
         k: (v.float() if torch.is_floating_point(v) else v)
