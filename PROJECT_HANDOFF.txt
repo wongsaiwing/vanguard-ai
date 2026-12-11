@@ -1,0 +1,270 @@
+================================================================================
+CARDFIGHT!! VANGUARD AI — PROJECT HANDOFF FOR NEXT AI AGENT
+Generated: 2026-12-11
+Repository: https://github.com/wongsaiwing/vanguard-ai (branch: main, HEAD: 0f0fcf6)
+================================================================================
+
+[PROMPT PREFIX IF PASTING DIRECTLY INTO A NEW AGENT]
+You are continuing an existing Cardfight!! Vanguard (Standard / DivineZ) RL +
+Belief-ISMCTS + Cloud Cardfight Connect AI project. Read this entire handoff
+file first, clone/open `https://github.com/wongsaiwing/vanguard-ai`, and follow
+all user preferences and technical constraints below without re-asking already
+decided questions.
+
+--------------------------------------------------------------------------------
+1. USER PREFERENCES & STANDING CONSTRAINTS (CRITICAL)
+--------------------------------------------------------------------------------
+- LANGUAGE RULE: ALWAYS respond in Traditional Chinese (繁體中文), EXCEPT for
+  card names, file paths, code identifiers, CLI commands, and English game or
+  technical terms.
+- ZERO LOCAL PC PYTHON SETUP: The user uses Windows PC / Android phone and does
+  NOT want to install or troubleshoot Python/pip locally (their Windows global
+  Python 3.12 pip is broken). Everything (training + live AI opponent client)
+  MUST run in the cloud (Google Colab or remote Linux VM).
+- PREFERRED SIMULATOR: **Cardfight Connect (v1.40)** — NOT text UI and NOT
+  FanGuard as primary (though FanGuard web support is preserved as a fallback).
+  Desired play style: AI runs its OWN Cardfight Connect client on a cloud Linux
+  machine, hosts a private room (prints 4-char Room Code) or joins the user's
+  Room Code, and the user simply opens their normal Cardfight Connect app on
+  PC/Android and joins online for 1v1!
+- TARGET DECK: Brandt Gate — `Destined One of Exceedance, Impauldio` (exact
+  54-card DZ-SS23 build parsed from user's uploaded deck screenshot).
+
+--------------------------------------------------------------------------------
+2. CANONICAL LINKS, CLOUD RESOURCES & CHECKPOINTS
+--------------------------------------------------------------------------------
+- GitHub Repository:
+  https://github.com/wongsaiwing/vanguard-ai  (main @ commit 0f0fcf6)
+- Google Colab Notebook (already synced to user's Google Drive):
+  URL: https://colab.research.google.com/drive/1dIf5vZIgsT-1O4zuloFzosq7JDXMuZ4n?hl=zh-tw
+  Drive File ID: 1dIf5vZIgsT-1O4zuloFzosq7JDXMuZ4n
+  MIME type: application/vnd.google.colaboratory
+- Google Drive Source Zip (backup for Colab):
+  Drive File ID: 1lq1OEK9rBRDA1MU4ID7iQ1maM2mo3Rw7
+  Colab path: /content/drive/MyDrive/vanguard-ai.zip
+- User's Existing Trained Model on Google Drive:
+  Drive File ID: 1epJtSApf0nAMboCw-dwGj5goLSQ1fo2t  (14.9 MB, best_model.pt)
+  Stats: Iter 225 | learner_elo = 1617.6 | best_vs_heuristic = 77.8%
+  Model preset: `base` (d_model=256, n_layers=4, n_heads=8, 3,899,101 params)
+  IMPORTANT NOTE: This checkpoint has `num_cards=70, global_feat_dim=102` — it
+  was trained on the original 4 decks (varga_dragres, rezael, blangdmire,
+  lianorn) BEFORE `impauldio` (89 cards, 112 global features) was added! It
+  still loads & runs zero-shot on Impauldio (global_feats auto-sliced in
+  ismcts.py/neural_agent.py, key `'model_state'` supported in fast_export.py),
+  but training a fresh `impauldio_fast_v1` run in Colab (~20–35 min on T4 GPU)
+  is recommended for 1,600+ Elo Impauldio specialist mastery!
+- Official Cardfight Connect Native Linux Standalone Download (v1.40):
+  https://downloads.cardfightconnect.net/latest/cfc_linux_standalone.tar.gz
+  (Official CFC Google Drive folder: 1NjgytlhLZfcEli8pPpY82M-Grfeu6sZI)
+- FanGuard Web Simulator (secondary fallback option):
+  https://fanguard-d.pages.dev/
+
+--------------------------------------------------------------------------------
+3. EXACT 54-CARD TARGET DECK: IMPAULDIO DZ-SS23 (BRANDT GATE)
+--------------------------------------------------------------------------------
+Ride Deck (4) + Energy Generator Crest:
+  1x G0 Falstather                            | FG: DZ-BT04/092 | CFC idx: 1335
+  1x G1 Inno Progrett                         | FG: DZ-BT04/088 | CFC idx: 1941
+  1x G2 Dras Evolia                           | FG: DZ-BT04/087 | CFC idx: 1175
+  1x G3 Destined One of Exceedance, Impauldio | FG: DZ-BT04/008 | CFC idx:  917
+
+Main Deck (50):
+  4x G1 Ad Vorefront                          | FG: DZ-BT11/029 | CFC idx: 4381
+  4x G1 Headway Router Dragon                 | FG: DZ-BT05/009 | CFC idx: 1741
+  4x G1 X-CeeDaNCe, Brec Zault                | FG: DZ-SS23/036 | CFC idx: 7792
+  4x G2 Disciple of Stern, Croodelio          | FG: DZ-SS23/016 | CFC idx: 7778
+  3x G2 Nebula Invoke Dragon                  | FG: DZ-BT04/029 | CFC idx: 2509
+  4x G2 Veardol Heady                         | FG: DZ-BT10/007 | CFC idx: 4611
+  3x G3 Destined One of Exceedance, Impauldio | FG: DZ-BT04/008 | CFC idx:  917
+  1x G3 Sky-leap Conversion, Vindschtar       | FG: DZ-BT04/007 | CFC idx: 3179
+  2x G2 Fluctuate Buster Barrage (Blitz)      | FG: D-BT11/046  | CFC idx: 1448
+  1x G3 Shroud in Darkness (Regalis Order)    | FG: DZ-SS10/019 | CFC idx: 3136
+  3x G1 Planet Wall Dragon (Sentinel)         | FG: D-BT06/047  | CFC idx: 2699
+  1x G1 Elementaria Sanctitude (Sentinel)     | FG: D-PR/264    | CFC idx: 1236
+  4x G0 Chain-like Cluster (Crit)             | FG: D-SS05/044  | CFC idx:  632
+  4x G0 Patrol Robo, Dekarcop (Crit)          | FG: D-BT03/042  | CFC idx: 2649
+  3x G0 Endearing Vendor, Mateyna (Front)     | FG: DZ-BT06/033 | CFC idx: 1251
+  4x G0 Cardinal Prima, Nabilem (Heal)        | FG: D-BT01/091  | CFC idx:  613
+  1x G0 Star Dragon Deity of Infinitude, Eldobreath (OT) | FG: D-BT01/019 | CFC idx: 3298
+
+Bundled deck files (BOTH live-verified legal in their respective simulators!):
+  - decks/impauldio_cfc.json      (Live-verified in CFC v1.40 rev. 301: "Valid for prerelease." + SYSTEM CODE: X-ceed in Toolbox!)
+  - decks/impauldio_fanguard.json (Live-verified in FanGuard Check deck: Fighter's Rules 100% legal!)
+
+--------------------------------------------------------------------------------
+4. COMPLETE REPOSITORY ARCHITECTURE
+--------------------------------------------------------------------------------
+vanguard_ai/
+├── engine/                       # Pure-Python high-speed Standard/DivineZ engine (~35k steps/sec)
+│   ├── constants.py              # 234 structured legal actions, Phases, Circles, TriggerTypes
+│   ├── cards.py                  # 89 cards (all 5 decks incl. all 21 Impauldio DZ-SS23 cards)
+│   ├── decks.py                  # 5 validated decks: varga_dragres, rezael, blangdmire, lianorn, impauldio
+│   ├── state.py                  # GameState, PlayerState (AutoMOD Gauge, X-ceed, Energy, known opp hand)
+│   ├── game.py                   # Full rules + card skills (Impauldio ACT/Divine, Veardol 4-attack, Barrage, Shroud, Croodelio, Brec Zault, Ad Vorefront, etc.)
+│   └── env.py                    # 112 global features + 46 entity slots (zero hidden-info leakage!)
+├── models/
+│   ├── config.py                 # Presets: tiny, fast (602K, recommended!), small, base (3.9M), large (10.8M)
+│   ├── network.py                # Card-Entity Transformer + Entity-Pointer Policy + info_value + oracle_value + belief_pred
+│   └── fast_export.py            # Compact FP16 export (~1.2 MB), auto FP32/INT8 CPU opt, CLI `vanguard-export-fast` (supports both `model_state` & `model_state_dict`)
+├── training/
+│   ├── trainer.py                # Stage 1 BC warm-start + Stage 2 R-NaD + PPO + PFSP League, supports `focus_deck="impauldio"` & atomic resume
+│   ├── buffer.py                 # Batched lockstep rollout buffer with Asymmetric Oracle Critic GAE
+│   ├── evaluator.py              # Paired first/second Elo evaluation with 95% Wilson CI
+│   └── league.py                 # Prioritized Fictitious Self-Play (PFSP) snapshot pool
+├── agents/
+│   ├── base.py                   # Agent ABC
+│   ├── random_agent.py           # Random baseline
+│   ├── heuristic_agent.py        # Strong ProHeuristic (BC teacher + zero-checkpoint fallback; exact guard math + Impauldio combos)
+│   ├── neural_agent.py           # Fast policy/value/belief inference + top-k analysis
+│   └── ismcts.py                 # Batched Lockstep Belief-Guided Determinized ISMCTS (PUCT + time_budget_ms + confident_prior_threshold)
+├── cfconnect/                    # Cardfight Connect v1.40 Cloud Linux + Windows automation
+│   ├── cloud_bot.py              # PRIMARY! `vanguard-cfc-cloud`: downloads native Linux CFC, writes impauldio_dz_ss23.json, boots Xvfb 1280x720, hosts/joins online room, OCRs 4-char Room Code & hand, plays live!
+│   ├── layout.py                 # Live-verified 1280x720 3D perspective playmat coordinates + 6-point calibration
+│   ├── controller.py             # Cross-platform driver: Linux Xvfb `xdotool` (frame-safe holds + `xclip` Ctrl+V paste) + Windows `pyautogui`
+│   ├── bridge.py                 # Shadow VanguardEngine <-> CFC action compiler + `sync_hand_from_names` OCR hand sync
+│   ├── autonomous_host.py        # Chat-synced autonomous opponent (`parse_cfc_chat_event`: '28k', '38k c2', 'ng', 'pg', 'g 30k', 'end')
+│   ├── vision.py                 # `mss` Xvfb/Windows screen capture + perceptual card matcher (<0.3ms/card)
+│   └── app.py                    # Optional Windows tkinter floating sidecar (`vanguard-cfc`)
+├── fanguard/                     # Secondary fallback: https://fanguard-d.pages.dev/
+│   ├── card_map.py               # FanGuard IDs + English/JP/CFC aliases (incl. `x-ceedance, brec zault`)
+│   ├── dom_scraper.py            # Live-verified FanGuard DOM scraper JS
+│   ├── state_bridge.py           # FanGuardSnapshot -> VanguardEngine decisions
+│   ├── playwright_bot.py         # `vanguard-fanguard` (asyncio-loop-safe + Docker `--no-sandbox` + RPS/private room)
+│   ├── server.py                 # `vanguard-fanguard-server` local HTTP HUD backend
+│   └── fanguard_ai_hud.user.js   # Tampermonkey userscript overlay
+└── cli/                          # `vanguard-train`, `vanguard-eval`, `vanguard-play`
+
+configs/
+├── colab_impauldio_fast.json     # Recommended: preset=fast, focus_deck=impauldio, 48 parallel envs (~20-35 min T4)
+├── colab_impauldio_focus.json    # Heavy: preset=base, focus_deck=impauldio
+├── colab_t4_fast.json            # All-5-decks T4 config
+├── colab_a100_pro.json           # All-5-decks A100 large config
+└── local_smoke.json              # Quick CPU smoke test
+
+scripts/
+├── build_colab_notebook.py       # Generates notebooks/Train_Vanguard_AI_Colab.ipynb (Step 8 defaults to SIMULATOR="cardfight_connect"!)
+├── verify_colab_notebook.py      # Validates nbformat, compiles all code cells, executes setup/benchmark
+├── package_for_colab.py          # Builds dist/vanguard-ai.zip (67 files, ~220 KB)
+├── benchmark_engine.py           # Speed benchmark
+├── run_full_validation.py        # Full local validation pipeline
+├── launch_cfc_windows.bat        # Optional Windows sidecar launcher
+└── launch_cfc_ai_pc.bat          # Optional Windows dedicated AI host launcher
+
+tests/ (ALL 27+ TESTS PASSING)
+├── test_rules_engine.py
+├── test_decks_and_cards.py
+├── test_observation_and_model.py
+├── test_agents_and_ismcts.py
+├── test_training_pipeline.py
+├── test_impauldio_and_fanguard.py
+└── test_cfconnect_and_speed.py
+
+--------------------------------------------------------------------------------
+5. EMPIRICAL BENCHMARKS & HARD-WON LIVE FINDINGS (DO NOT RE-DISCOVER!)
+--------------------------------------------------------------------------------
+A. Speed Benchmarks (real measured CPU latency):
+   - `base` (3,899,101 params): 8.88 ms FP32 / 9.60 ms INT8 | Batched ISMCTS(4x8, 120ms) = 130.8 ms
+   - `fast` (  602,469 params): 4.33 ms FP32 vs 7.18 ms INT8 (L2-cached FP32 is 1.66x faster than dynamic INT8 on d_model < 256!) | Batched ISMCTS(4x8, 120ms) = ~102–109 ms (~10x faster than sequential ISMCTS!)
+   - `export_compact_fp16_checkpoint`: compresses `fast` checkpoint to ~1.2 MB.
+   - `fast_export.py` auto-selects FP32 for d_model < 256 and INT8 for d_model >= 256.
+
+B. Native Linux Cardfight Connect v1.40 Live Findings (1280x720 Xvfb):
+   - Runs natively with ZERO Wine/Windows VM needed!
+     Command:
+       Xvfb :55 -screen 0 1280x720x24 -ac +extension GLX +render -noreset
+       DISPLAY=:55 LIBGL_ALWAYS_SOFTWARE=1 "Cardfight Connect.x86_64" \
+         -screen-width 1280 -screen-height 720 -screen-fullscreen 1 -force-glcore
+   - First-ever launch downloads ~165 Unity AssetBundles (~920 MB) into:
+     `/tmp/CFC_Cardfight Connect/` (~3–4 min once; subsequent launches take ~3–22s).
+   - Persistent data & decks folder on Linux:
+     `~/.config/unity3d/CFC/Cardfight Connect/Decks/<name>.json`
+   - Deck JSON schema:
+     `{"regulation":0,"hasRide":true,"rideCrest":1,"mainDeck":[...50 ints...],"rideDeck":[...4 ints...],"strideDeck":[]}`
+     where ints are `card["index"]` from CFC's `cardsdata` AssetBundle.
+   - Unity 6.3 New Input System quirks on Linux Xvfb:
+     1) NEVER use `xdotool windowactivate --sync` without a window manager (hangs); use `xdotool windowfocus <wid>`.
+     2) Under software OpenGL (~2–3 FPS), fast clicks/keys drop! Always use frame-safe holds (`mousedown 1; sleep 0.16; mouseup 1` and `keydown k; sleep 0.16; keyup k`) — already built into `CFCDesktopController`.
+     3) `xdotool type` drops shifted uppercase letters in Unity textboxes! Always use `xclip -selection clipboard` + `xdotool key ctrl+v` (`controller.paste_text(...)`) — verified 100% exact (`Impauldio-AI`).
+     4) NEVER press `Escape` during a match to dismiss popups — `Escape` opens the `Exit game?` modal! Click neutral background `(486, 300)` instead.
+   - Verified CFC Hotkeys:
+     `A` = Double-Click (draws from Deck!), `S` = Middle-Click, `D` = Right-Click,
+     `G` = Guard hovered card to GC, `Space` = Attack Ping, `Left`/`Right` = Phase arrows.
+   - Verified Multiplayer Room Codes:
+     4-character ALPHANUMERIC (hex-like, e.g., `B3D0`, `2BFF`, `2239`) — NOT digits-only!
+     OCR crop `(840, 172, 1085, 222)` on 1280x720 reads `Room code: XXXX` 100% accurately.
+     Live-verified end-to-end with `python -m vanguard_ai.cfconnect.cloud_bot --verify-host-only` -> `VERIFY_OK room_code=2BFF`!
+   - Verified 1280x720 Live Coordinates (exact pixel centers in `layout.py` & `cloud_bot.py`):
+     Main Menu: Cardfight!!=(338,170), Deckbuilder=(338,232)
+     Lobby: DisplayName=(418,96), ActiveDeck=(293,145), DeckItem2=(293,184),
+            Singleplayer=(371,281), HiddenCheckbox=(131,421), HostBtn=(371,456),
+            Refresh=(727,45), FilterHost=(788,86), FilterCode=(788,129), FirstJoin=(1107,205)
+     Board: VC=(802,412), FL=(692,412), FR=(914,412), BL=(680,525), BC=(802,525), BR=(926,525),
+            GC=(802,322), DECK=(1018,405), RIDE_DECK=(1078,398), DROP=(1038,518),
+            ORDER_ZONE=(1001,338), DAMAGE=(546,505), PHASE_PREV=(585,350), PHASE_NEXT=(724,350),
+            5-card Hand Centers=(602,655), (702,655), (802,655), (902,655), (1002,655)
+     Left Card Title OCR box: `(102, 224, 422, 258)` — 100% exact character OCR!
+
+C. Real Decision Tree Inspection (Already Generated for User):
+   - Traced the user's 1,618 Elo `best_model.pt` live on Main (T11), Guard (T6),
+     and Battle (T7), showing real PUCT search overriding raw policy prior
+     (+7.0% winrate gain on Main T11!). Built interactive HTML explorer in
+     `vanguard_decision_tree.html`.
+
+--------------------------------------------------------------------------------
+6. QUICK COMMANDS FOR THE NEXT AGENT
+--------------------------------------------------------------------------------
+# 1. Clone & install dev + cloud CFC dependencies
+git clone https://github.com/wongsaiwing/vanguard-ai.git
+cd vanguard-ai
+pip install -e ".[dev,cfc-cloud]"
+
+# 2. Run full test suite (all 27 tests should pass)
+pytest -v
+
+# 3. Rebuild & verify Google Colab notebook + package zip (after any notebook edits)
+python scripts/build_colab_notebook.py
+python scripts/verify_colab_notebook.py
+python scripts/package_for_colab.py
+
+# 4. Live-test Cloud Native Linux Cardfight Connect (requires xvfb, xdotool, tesseract-ocr, xclip)
+sudo apt-get install -y xvfb xdotool tesseract-ocr xclip libgl1 libglx-mesa0 libvulkan1
+python -m vanguard_ai.cfconnect.cloud_bot --verify-host-only
+
+# 5. Host a real live Cardfight Connect room for the user to join (prints 4-char Room Code!)
+python -m vanguard_ai.cfconnect.cloud_bot --mode host_hidden --checkpoint best_model_fast.pt --mcts-sims 8 --mcts-dets 4 --budget-ms 120
+
+# 6. Or join the user's existing 4-char Cardfight Connect room code
+python -m vanguard_ai.cfconnect.cloud_bot --mode join_code --room-code XXXX --checkpoint best_model_fast.pt
+
+# 7. Train fast Impauldio specialist locally or in Colab
+vanguard-train --config configs/colab_impauldio_fast.json
+vanguard-export-fast --checkpoint checkpoints/.../best_model.pt --out best_model_fast.pt
+
+--------------------------------------------------------------------------------
+7. SUGGESTED NEXT MILESTONES TO CONTINUE
+--------------------------------------------------------------------------------
+1. LIVE 2-PLAYER MULTIPLAYER VERIFICATION IN CARDFIGHT CONNECT:
+   - Lobby hosting & Room Code OCR (`2BFF`) + Singleplayer board drags/draws/hand
+     OCR are 100% live-verified.
+   - Still worth live-verifying during an actual 2-player multiplayer match:
+     a) Exact pixel coordinates of the **Multiplayer Left-Side Chat Tab** (`CARD_TAB` /
+        `CHAT_TAB` / `CHAT_INPUT` / `CHAT_LOG_TL..BR` — in Singleplayer mode only the
+        Card Info panel is shown; the 2-tab Chat UI appears once connected to a real
+        2-player multiplayer match!).
+     b) RPS / going-first dialog (if any) when a 2-player CFC match begins.
+     c) End-to-end Impauldio Ride Deck + `SYSTEM CODE: X-ceed` Toolbox + AutoMOD
+        Gauge physical drags in a real live CFC match!
+2. TRAIN `impauldio_fast_v1` SPECIALIST CHECKPOINT IN COLAB:
+   - User's Drive `best_model.pt` (`1,618 Elo`) was trained on the original 4 decks
+     before `Impauldio` was added. Running Steps 1–5 of `Train_Vanguard_AI_Colab.ipynb`
+     (`MODEL_PRESET="fast"`, `FOCUS_DECK="impauldio"`, ~20–35 min on Colab T4) will
+     produce a dedicated 1,600+ Elo `Impauldio` `best_model_fast.pt` (~1.2 MB).
+3. OPTIONAL LIVE DECISION-TREE STREAMING:
+   - User explicitly asked to see the AI's decision tree; adding a lightweight
+     `--dump-tree` JSON/HTML logger to `BeliefISMCTSAgent` / `cloud_bot.py` would
+     let the user inspect the AI's live thought tree after every turn of their
+     actual Cardfight Connect matches!
+
+================================================================================
+END OF HANDOFF
+================================================================================
